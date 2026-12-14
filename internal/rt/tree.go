@@ -25,6 +25,7 @@ type Tree struct {
 	awaker    *events.Debouncer[int]
 	unblocker *events.Debouncer[int]
 	stopped   atomic.Bool // the scheduler is stopped, see StopScheduler
+	running   atomic.Bool // Run has been called; before that, Awake does not schedule (see debouncedSchedule)
 
 	nodeListenerLock sync.Mutex
 	nodeListeners    []chan *Node // node level events, when node status changes

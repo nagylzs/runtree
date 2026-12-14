@@ -3,6 +3,9 @@ package rt
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/nagylzs/runtree/internal/events"
 )
 
 const gatesTree = `
@@ -91,5 +94,46 @@ func TestLockProperty(t *testing.T) {
 	_, err := parseTestTree(t, "tree:\n  seq:\n    - {lock: x.lock, args: [\"true\"]}\n")
 	if err == nil || !strings.Contains(err.Error(), "only the root node can have a lock") {
 		t.Errorf("the error is %v", err)
+	}
+}
+
+// --thaw changes statuses before the run, which awakes the scheduler: it must not start nodes before Run (the GUI got
+// node events before its window was built, and panicked with a nil pointer)
+func TestThawDoesNotScheduleBeforeRun(t *testing.T) {
+	skipOnWindows(t, "needs sh")
+	tree := loadTestTree(t, `
+tree:
+  id: root
+  status: frozen
+  seq:
+    - {id: dev, args: [sh, -c, "true"]}
+`)
+	tree.awaker = events.NewDebouncer(tree.debouncedSchedule, true)
+	tree.unblocker = events.NewDebouncer(tree.debouncedUnblock, false)
+	tree.SetTerminalHelper(&fakeTerminalHelper{})
+	tree.SetOutputRecorder(&testRecorder{})
+	tree.SetUnattended()
+	tree.Lock("TestThawDoesNotScheduleBeforeRun")
+	err := tree.ThawGates(true, []string{"root"})
+	tree.UnLock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond) // the debounced schedule would have started dev by now
+	tree.RLock("TestThawDoesNotScheduleBeforeRun")
+	status := tree.NodeById["dev"].Status
+	tree.RUnlock()
+	if status != StatusWaiting {
+		t.Fatalf("dev is %s before Run", StatusName(status))
+	}
+	go tree.Run()
+	t.Cleanup(tree.StopScheduler)
+	select {
+	case <-tree.Ended():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run did not end")
+	}
+	if end := tree.End(); end.Status != StatusSuccess {
+		t.Errorf("the end is %+v", end)
 	}
 }

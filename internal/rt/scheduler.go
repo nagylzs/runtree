@@ -16,6 +16,7 @@ const HZ = time.Second
 // Then it stops until it is awakened by a Schedule() call, or HZ elapses.
 func (t *Tree) Run() {
 	t.logger.Info("scheduler started", attrEvent, EventSchedulerStarted, "nodes", len(t.Nodes))
+	t.running.Store(true)
 	for !signal.IsStopping() && !t.stopped.Load() {
 		t.Awake()
 		time.Sleep(HZ)
@@ -37,7 +38,13 @@ func (t *Tree) Awake() {
 	t.awaker.Call(0)
 }
 
+// debouncedSchedule is the schedule cycle requested by Awake. It does nothing before Run: a status change before the
+// run (e.g. --thaw, before the GUI exists) would start the nodes before the terminal helper is ready, and the GUI would
+// get node events before its window is built (a nil pointer). Run awakes the scheduler at once anyway.
 func (t *Tree) debouncedSchedule(_ int) {
+	if !t.running.Load() {
+		return
+	}
 	t.schedule()
 }
 
