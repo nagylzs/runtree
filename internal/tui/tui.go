@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 
 	tea "charm.land/bubbletea/v2"
@@ -16,7 +17,6 @@ import (
 	"github.com/nagylzs/runtree/internal/config"
 	"github.com/nagylzs/runtree/internal/logdb"
 	"github.com/nagylzs/runtree/internal/logging"
-	"github.com/nagylzs/runtree/internal/nodeview"
 	"github.com/nagylzs/runtree/internal/rt"
 	"github.com/nagylzs/runtree/internal/runner"
 )
@@ -108,11 +108,33 @@ func Run(args config.TUICLIArgs, fileArg string) int {
 	}
 	tree.RLock("tui summary")
 	defer tree.RUnlock()
-	_, _ = fmt.Fprintf(os.Stderr, "%s: %s\n", tree.Root.DisplayLabel(), nodeview.StatusText(tree.Root))
+	_, _ = fmt.Fprintln(os.Stderr, summary(tree))
 	if args.ExitOnFinish {
 		return app.FinishExitCode(tree.Root.Status)
 	}
 	return 0
+}
+
+// summary tells how the run ended, e.g. "Deploy: not finished (3 failed, 1 paused)". The processes have exited, so it does
+// not tell the status of an unfinished root (it may be Running). It must be called with the tree locked.
+func summary(tree *rt.Tree) string {
+	s := oneLine(tree.Root.DisplayLabel()) + ": "
+	if rt.StatusFinished(tree.Root.Status) {
+		s += rt.StatusName(tree.Root.Status)
+	} else {
+		s += "not finished"
+	}
+	counts := tree.UnfinishedRunCounts(true)
+	var parts []string
+	for st := rt.StatusWaiting; st <= rt.StatusPaused; st++ {
+		if n := counts[st]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, strings.ToLower(rt.StatusName(st))))
+		}
+	}
+	if len(parts) > 0 {
+		s += " (" + strings.Join(parts, ", ") + ")"
+	}
+	return s
 }
 
 // loadError prints the error of loading or locking the tree, and returns the exit code

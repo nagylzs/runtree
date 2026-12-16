@@ -136,6 +136,20 @@ func TestInput(t *testing.T) {
 	p.waitInput(t, "\x1b[200~z[201~rm -rf\r\x1b[201~")
 }
 
+func TestCleanPaste(t *testing.T) {
+	for _, c := range []struct{ name, text, want string }{
+		{"LF", "a\nb\n\nc\n", "a\rb\r\rc\r"},
+		{"CR", "a\rb\r\rc\r", "a\rb\r\rc\r"},
+		{"CR LF", "a\r\nb\r\n\r\nc\r\n", "a\rb\r\rc\r"},
+		{"CR on Windows", "a\n\x00B\n\nc\n", "a\rB\r\rc\r"},
+		{"LF on Windows", "a\x00\nb\x00\n\x00\nc\x00\n", "a\rb\r\rc\r"},
+		{"CR LF on Windows", "a\n\x00\nb\n\x00\n\n\x00\nc\n\x00\n", "a\rb\r\rc\r"},
+		{"control characters", "\x1b[31ma\tb\x7f\x03\u009b", "[31ma\tb"},
+	} {
+		expect(t, c.name, cleanPaste(c.text), c.want)
+	}
+}
+
 // A process that does not read its input does not stop its output
 func TestBlockedInput(t *testing.T) {
 	p := &process{block: make(chan struct{})}

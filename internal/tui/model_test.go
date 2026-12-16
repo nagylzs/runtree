@@ -468,3 +468,22 @@ func TestMenuDetail(t *testing.T) {
 		t.Errorf("the short description:\n%s", got)
 	}
 }
+
+func TestSummary(t *testing.T) {
+	m := newTestModel(t, testTree, 100, 10)
+	m.tree.RLock("test")
+	got := summary(m.tree)
+	m.tree.RUnlock()
+	if want := "Deploy: not finished (3 waiting, 1 frozen)"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+	root := m.tree.Root
+	root.LockTree("test")
+	defer root.UnLockTree()
+	if _, err := root.PerformOp(rt.OpSkip, true, true, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := summary(m.tree), "Deploy: "+rt.StatusName(root.Status); got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
