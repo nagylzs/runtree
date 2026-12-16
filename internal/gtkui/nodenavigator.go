@@ -1,104 +1,15 @@
 package gtkui
 
 import (
-	"strconv"
 	"sync/atomic"
 	"time"
 
 	"github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/nagylzs/runtree/internal/events"
+	"github.com/nagylzs/runtree/internal/nodeview"
 	"github.com/nagylzs/runtree/internal/rt"
 )
-
-type NavMode = uint
-
-const (
-	NavModeTree NavMode = iota
-	NavModeWaiting
-	NavModeFrozen
-	NavModeRunning
-	NavModeSuccess
-	NavModeFailed
-	NavModeSkipped
-	NavModePaused
-	NavModeBlocked // the nodes that wait for a required resource or a lock (rt.Node.Blocked), not a status
-)
-
-// AllListNavModes are the modes that list nodes, in the order of their buttons
-var AllListNavModes = []NavMode{
-	NavModeWaiting,
-	NavModeBlocked,
-	NavModeFrozen,
-	NavModeRunning,
-	NavModeSuccess,
-	NavModeFailed,
-	NavModeSkipped,
-	NavModePaused,
-}
-
-func NavModeToStatus(mode NavMode) rt.Status {
-	switch mode {
-	case NavModeTree:
-		panic("there is no status for NavModeTree")
-	case NavModeWaiting:
-		return rt.StatusWaiting
-	case NavModeFrozen:
-		return rt.StatusFrozen
-	case NavModeRunning:
-		return rt.StatusRunning
-	case NavModeSuccess:
-		return rt.StatusSuccess
-	case NavModeFailed:
-		return rt.StatusFailed
-	case NavModeSkipped:
-		return rt.StatusSkipped
-	case NavModePaused:
-		return rt.StatusPaused
-	default:
-		panic("NavModeToStatus: invalid NavMode")
-	}
-}
-
-func NavModeName(navMode NavMode) string {
-	switch navMode {
-	case NavModeTree:
-		return "Tree"
-	case NavModeBlocked:
-		return "Blocked"
-	}
-	return rt.StatusName(NavModeToStatus(navMode))
-}
-
-// navModeTooltip explains what a mode shows
-func navModeTooltip(navMode NavMode) string {
-	switch navMode {
-	case NavModeTree:
-		return "Show the nodes in a tree"
-	case NavModeBlocked:
-		return "Show the nodes that wait for a required resource or a lock in a list"
-	}
-	return "Show the " + rt.StatusName(NavModeToStatus(navMode)) + " nodes in a list"
-}
-
-// waitsToStart tells if the scheduler may still start a node, or the sub-nodes of a seq/par node. Blocked and the
-// missing resources and locks are calculated for every node (e.g. a finished one whose lock is held by another node),
-// but they are interesting only for these.
-func waitsToStart(node *rt.Node) bool {
-	return node.Status == rt.StatusWaiting || node.Status == rt.StatusFrozen ||
-		node.Type != rt.TypeRun && node.Status == rt.StatusRunning
-}
-
-// listShows tells if a list mode shows a node (it must be called with the tree locked)
-func listShows(mode NavMode, node *rt.Node, onlyRunNodes bool) bool {
-	if onlyRunNodes && node.Type != rt.TypeRun {
-		return false
-	}
-	if mode == NavModeBlocked {
-		return node.Blocked && waitsToStart(node)
-	}
-	return node.Status == NavModeToStatus(mode)
-}
 
 // levelIndent is the indentation of a level of the tree in the navigator
 const levelIndent = 20
@@ -115,16 +26,16 @@ type NodeNavigator struct {
 	// selected is used internally to determine if the selection needs to be changed.
 	// do not use it to retrieve the current selection.
 	selected         *TreeNodeView
-	mode             NavMode
+	mode             nodeview.NavMode
 	onlyShowRunNodes bool
 
 	viewport   *gtk.Viewport     // of the scrolled window that shows the navigator
 	scrollTo   *TreeNodeView     // ShowNode scrolls to it after the next layout (main gtk loop only)
 	widthTimer glib.SourceHandle // lays the rows out when the width has not changed for a while, see WidthChanged
 
-	query       nodeQuery  // the search (main gtk loop only), see SetQuery
-	found       *gtk.Label // the number of the nodes that the search found (set by MainPaned)
-	scrollToTop bool       // a new search: its result is shown from the top after the next layout
+	query       nodeview.Query // the search (main gtk loop only), see SetQuery
+	found       *gtk.Label     // the number of the nodes that the search found (set by MainPaned)
+	scrollToTop bool           // a new search: its result is shown from the top after the next layout
 }
 
 func NewNodeNavigator() *NodeNavigator {
@@ -135,7 +46,7 @@ func NewNodeNavigator() *NodeNavigator {
 		added:            make(map[string]bool),
 		selected:         nil,
 		layouting:        &atomic.Bool{},
-		mode:             NavModeTree,
+		mode:             nodeview.NavModeTree,
 		onlyShowRunNodes: true,
 	}
 	t.layouter = events.NewDebouncer[int](t.debouncedLayout, true)
@@ -168,11 +79,11 @@ func (t *NodeNavigator) EnqueueFullUpdate() {
 	t.layouter.Call(1)
 }
 
-func (t *NodeNavigator) Mode() NavMode {
+func (t *NodeNavigator) Mode() nodeview.NavMode {
 	return t.mode
 }
 
-func (t *NodeNavigator) SetMode(mode NavMode) {
+func (t *NodeNavigator) SetMode(mode nodeview.NavMode) {
 	t.mode = mode
 	t.EnqueueFullUpdate()
 }
@@ -184,10 +95,10 @@ func (t *NodeNavigator) OnlyShowRunNodes() bool {
 // SetQuery searches the nodes: the tree view shows the matching nodes and their parents, the lists the matching nodes
 // of their status. When the search is cleared, the tree shows the selected node where it is. It must be called from
 // the main gtk loop, with the tree unlocked.
-func (t *NodeNavigator) SetQuery(q nodeQuery) {
+func (t *NodeNavigator) SetQuery(q nodeview.Query) {
 	cleared := !t.query.Empty() && q.Empty()
 	t.query = q
-	if cleared && t.mode == NavModeTree && t.selected != nil {
+	if cleared && t.mode == nodeview.NavModeTree && t.selected != nil {
 		t.revealView(t.selected)
 	}
 	if !q.Empty() {
@@ -204,7 +115,7 @@ func (t *NodeNavigator) searching() bool {
 // showsList tells if the rows are in a list, or the tree shows the result of a search: the rows have the location
 // button that shows the node in the tree, instead of the expander (main gtk loop only)
 func (t *NodeNavigator) showsList() bool {
-	return t.mode != NavModeTree || t.searching()
+	return t.mode != nodeview.NavModeTree || t.searching()
 }
 
 func (t *NodeNavigator) SetOnlyShowRunNodes(onlyRunNodes bool) {
@@ -255,20 +166,20 @@ func (t *NodeNavigator) layoutItems() {
 
 	var found int
 	switch t.mode {
-	case NavModeTree:
+	case nodeview.NavModeTree:
 		found = t.layoutTree()
 	default:
 		found = t.layoutList(t.mode)
 	}
 	if t.found != nil {
 		t.found.SetVisible(t.searching())
-		setText(t.found, foundText(found))
+		setText(t.found, nodeview.FoundText(found))
 	}
 	if t.scrollToTop && t.viewport != nil {
 		t.scrollToTop = false
 		t.viewport.VAdjustment().SetValue(0)
 	}
-	if nw := t.scrollTo; nw != nil && t.mode == NavModeTree && t.viewport != nil {
+	if nw := t.scrollTo; nw != nil && t.mode == nodeview.NavModeTree && t.viewport != nil {
 		t.scrollTo = nil
 		// after the moved node views are allocated
 		glib.IdleAdd(func() {
@@ -292,7 +203,7 @@ func (t *NodeNavigator) scrollToView(nw *TreeNodeView) {
 }
 
 // ShowNode selects the node in the tree view mode, expands its parents, and scrolls to it. It must be called from
-// the main gtk loop, with the tree unlocked, after the mode is set to NavModeTree and the search is cleared.
+// the main gtk loop, with the tree unlocked, after the mode is set to nodeview.NavModeTree and the search is cleared.
 func (t *NodeNavigator) ShowNode(node *rt.Node) {
 	nw, ok := t.nodeViewById[node.Id]
 	if !ok {
@@ -314,19 +225,8 @@ func (t *NodeNavigator) revealView(nw *TreeNodeView) {
 	t.scrollTo = nw
 }
 
-// foundText tells how many nodes the search found
-func foundText(n int) string {
-	switch n {
-	case 0:
-		return "Not found"
-	case 1:
-		return "1 node found"
-	}
-	return strconv.Itoa(n) + " nodes found"
-}
-
 // layoutList lays out the list of a mode, and returns the number of its nodes
-func (t *NodeNavigator) layoutList(mode NavMode) int {
+func (t *NodeNavigator) layoutList(mode nodeview.NavMode) int {
 	tw := rowWidth(t.visibleWidth(), 0)
 
 	var step float64 = 30
@@ -334,7 +234,7 @@ func (t *NodeNavigator) layoutList(mode NavMode) int {
 	count := 0
 	for _, nodeView := range t.nodeViews {
 		node := nodeView.Node
-		nodeVisible := listShows(mode, node, t.onlyShowRunNodes) && t.query.Matches(nodeView.searchText)
+		nodeVisible := nodeview.ListShows(mode, node, t.onlyShowRunNodes) && t.query.Matches(nodeView.searchText)
 		nodeView.setSearchContext(false)
 		added := t.added[node.Id]
 		if !nodeVisible && added {
@@ -419,10 +319,10 @@ func (t *NodeNavigator) place(nodeView *TreeNodeView, x, y float64, tw int, adde
 func (t *NodeNavigator) layoutTree() int {
 	visible := t.visibleWidth()
 
-	var shown map[*rt.Node]bool // the search shows the matching nodes and their parents (see searchTree)
+	var shown map[*rt.Node]bool // the search shows the matching nodes and their parents (see nodeview.SearchTree)
 	count := 0
 	if t.searching() {
-		shown = searchTree(RunTree.Nodes, func(n *rt.Node) bool {
+		shown = nodeview.SearchTree(RunTree.Nodes, func(n *rt.Node) bool {
 			nw, ok := t.nodeViewById[n.Id]
 			return ok && t.query.Matches(nw.searchText)
 		})

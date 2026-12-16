@@ -9,57 +9,13 @@ import (
 	glib2 "github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/diamondburned/gotk4/pkg/pango"
+	"github.com/nagylzs/runtree/internal/nodeview"
 	"github.com/nagylzs/runtree/internal/rt"
 	"github.com/nagylzs/runtree/internal/signal"
 )
 
 // signalColumns is the number of columns of the signals in the popovers of the Signal buttons
 const signalColumns = 3
-
-// headerOps are the operations of the buttons of the header, in their order
-var headerOps = []rt.NodeOp{rt.OpRun, rt.OpSignal, rt.OpFreeze, rt.OpThaw, rt.OpSkip, rt.OpSuccess, rt.OpFail,
-	rt.OpResetToWaiting}
-
-// opLabel is the text of the button of an operation; rerun is for Run on a finished node
-func opLabel(op rt.NodeOp, rerun bool) string {
-	switch {
-	case op == rt.OpRun && rerun:
-		return "Re-run"
-	case op == rt.OpResetToWaiting:
-		return "Reset"
-	}
-	return rt.OpName(op)
-}
-
-// opTooltip explains an operation on the tooltip of its button
-func opTooltip(op rt.NodeOp, rerun, recursive bool) string {
-	var s string
-	switch op {
-	case rt.OpRun:
-		s = "Run: start it now"
-		if rerun {
-			s = "Re-run: start it again"
-		}
-	case rt.OpSignal:
-		s = "Signal: send a signal to the process (e.g. SIGINT, like Ctrl+C)"
-	case rt.OpFreeze:
-		s = "Freeze: the scheduler does not start it until it is thawed"
-	case rt.OpThaw:
-		s = "Thaw: it is Waiting again"
-	case rt.OpSkip:
-		s = "Skip: finish it without running it"
-	case rt.OpSuccess:
-		s = "Success: the final status of a paused node is Success"
-	case rt.OpFail:
-		s = "Fail: the final status of a paused node is Failed"
-	case rt.OpResetToWaiting:
-		s = "Reset to waiting: the scheduler starts it again when it can"
-	}
-	if recursive {
-		s += ", for all the nodes below"
-	}
-	return s
-}
 
 // ButtonMode tells how the operation buttons of the header are shown, see SetButtonMode
 type ButtonMode int
@@ -121,8 +77,8 @@ func newOpButtonContent(icon opIcon, label string) (*gtk.Box, *opIconView, *gtk.
 func (b *opButton) update(allowed, rerun, recursive bool) {
 	b.widget.SetSensitive(allowed)
 	b.icon.setIcon(opIconOf(b.op, rerun))
-	setText(b.label, opLabel(b.op, rerun))
-	if tip := opTooltip(b.op, rerun, recursive); b.widget.TooltipText() != tip {
+	setText(b.label, nodeview.OpLabel(b.op, rerun))
+	if tip := nodeview.OpTooltip(b.op, rerun, recursive); b.widget.TooltipText() != tip {
 		b.widget.SetTooltipText(tip)
 	}
 }
@@ -218,8 +174,8 @@ func NewHeaderFrame() *NodeFrameHeader {
 	h.frame = NewNodeFrame(h.updateGUI)
 
 	// the buttons of the node
-	for _, op := range headerOps {
-		content, icon, label := newOpButtonContent(opIconOf(op, false), opLabel(op, false))
+	for _, op := range nodeview.ManualOps {
+		content, icon, label := newOpButtonContent(opIconOf(op, false), nodeview.OpLabel(op, false))
 		b := &opButton{op: op, icon: icon, label: label}
 		if op == rt.OpSignal {
 			mb := gtk.NewMenuButton()
@@ -266,11 +222,11 @@ func (w *NodeFrameHeader) newAllPopover() *gtk.Popover {
 	grid.SetColumnSpacing(5)
 	grid.SetColumnHomogeneous(true)
 	i := 0
-	for _, op := range headerOps {
+	for _, op := range nodeview.ManualOps {
 		if op == rt.OpSignal {
 			continue // below
 		}
-		content, icon, label := newOpButtonContent(opIconOf(op, false), opLabel(op, false))
+		content, icon, label := newOpButtonContent(opIconOf(op, false), nodeview.OpLabel(op, false))
 		btn := gtk.NewButton()
 		btn.SetChild(content)
 		btn.ConnectClicked(func() {
@@ -401,20 +357,7 @@ func (w *NodeFrameHeader) updateGUI() {
 	for n := node; n != nil; n = n.Parent {
 		path = append(path, n)
 	}
-	st := rt.StatusName(newStatus)
-	if node.TimedOut {
-		st += ", timed out"
-	}
-	if node.SchedulerMessage != "" {
-		st += ", " + node.SchedulerMessage
-	}
-	if node.HasChild() && !rt.StatusFinished(newStatus) {
-		if stopped := node.Stopped(true); stopped != "" {
-			st += ", " + stopped // the paused nodes tell the failures
-		} else if failed := node.FailedRunNodes(true); failed > 0 {
-			st += fmt.Sprintf(", %d failed", failed)
-		}
-	}
+	st := nodeview.StatusText(node)
 	typ := rt.TypeName(node.Type)
 
 	setText(w.title, displayLabel)
@@ -552,7 +495,7 @@ func (w *NodeFrameHeader) onOp(op rt.NodeOp, recursive bool) {
 	}
 
 	// When the operation (reset to waiting, run) would unprovide resources, then the user can select them first.
-	if info := planUnprovide(node, op, recursive); info != nil {
+	if info := nodeview.PlanUnprovide(node, op, recursive); info != nil {
 		showUnprovideDialog(node, op, recursive, info)
 		return
 	}
@@ -563,61 +506,14 @@ func (w *NodeFrameHeader) onOp(op rt.NodeOp, recursive bool) {
 // It must be called from the main gtk loop.
 func performOp(node *rt.Node, op rt.NodeOp, recursive bool, args *rt.OpArgs) {
 	defer recoverPanic("operation " + rt.OpName(op))
-	node.LockTree("performOp")
-	defer node.UnLockTree()
-
-	// Is this operation allowed?
-	ops := node.AllowedManualOps(true, recursive)
-	_, allowed := ops[op]
-	if !allowed {
-		ShowToast("Operation " + rt.OpName(op) + " is not allowed on this node.")
-		return
-	}
-
-	_, err := node.PerformOp(op, true, recursive, true, args)
-	if err != nil {
+	if err := nodeview.PerformOp(node, op, recursive, args); err != nil {
 		ShowToast(err.Error())
 	}
 }
 
 func (w *NodeFrameHeader) sendSignal(name string, recursive bool) {
 	defer recoverPanic("sending signal " + name)
-	node := w.frame.Node()
-	if node == nil {
-		return
-	}
-
-	node.LockTree("NodeFrameTools.onOp")
-	defer node.UnLockTree()
-
-	if !recursive && node.Client == nil {
-		if node.Starting(true) {
-			ShowToast(node.Id + " is still connecting to its runner")
-		}
-		return
-	}
-
-	// Is this operation allowed?
-	ops := node.AllowedManualOps(true, recursive)
-	_, allowed := ops[rt.OpSignal]
-	if !allowed {
-		ShowToast("Operation " + rt.OpName(rt.OpSignal) + " is not allowed on this node.")
-		return
-	}
-
-	w.sendSignalNode(node, name, recursive)
-}
-
-func (w *NodeFrameHeader) sendSignalNode(node *rt.Node, name string, recursive bool) {
-	sent, err := node.SendSignal(true, name)
-	if err != nil {
-		ShowToast("Failed to send signal: " + err.Error())
-	} else if sent {
-		ShowToast(fmt.Sprintf("Sending signal %s to %s", name, node.Id))
-	}
-	if recursive {
-		for _, sub := range node.Nodes {
-			w.sendSignalNode(sub, name, true)
-		}
+	if node := w.frame.Node(); node != nil {
+		nodeview.SendSignal(node, name, recursive, ShowToast)
 	}
 }

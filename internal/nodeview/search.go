@@ -1,4 +1,4 @@
-package gtkui
+package nodeview
 
 import (
 	"maps"
@@ -10,17 +10,17 @@ import (
 	"github.com/nagylzs/set"
 )
 
-// nodeQuery is the search of the navigator: the words that a node must have and the ones that it must not have
-// (lower case), see parseNodeQuery
-type nodeQuery struct {
+// Query is the search of the navigator: the words that a node must have and the ones that it must not have
+// (lower case), see ParseQuery
+type Query struct {
 	include, exclude []string
 }
 
-// parseNodeQuery parses the text of the search entry: the words are separated by spaces, a node must have all of them
+// ParseQuery parses the text of the search entry: the words are separated by spaces, a node must have all of them
 // (word or +word), and none of those with a minus (-word); "two words" is a phrase (+ and - work with it too, and
 // "-word" or +-word is a word that starts with a minus). The case does not matter.
-func parseNodeQuery(s string) nodeQuery {
-	var q nodeQuery
+func ParseQuery(s string) Query {
+	var q Query
 	for {
 		s = strings.TrimLeftFunc(s, unicode.IsSpace)
 		if s == "" {
@@ -56,12 +56,12 @@ func parseNodeQuery(s string) nodeQuery {
 }
 
 // Empty tells if the query has no words: the navigator shows the nodes as without a search
-func (q nodeQuery) Empty() bool {
+func (q Query) Empty() bool {
 	return len(q.include) == 0 && len(q.exclude) == 0
 }
 
-// Matches tells if a search text (see nodeSearchText) has all the words of the query, and none of the excluded ones
-func (q nodeQuery) Matches(text string) bool {
+// Matches tells if a search text (see SearchText) has all the words of the query, and none of the excluded ones
+func (q Query) Matches(text string) bool {
 	for _, w := range q.include {
 		if !strings.Contains(text, w) {
 			return false
@@ -75,11 +75,11 @@ func (q nodeQuery) Matches(text string) bool {
 	return true
 }
 
-// nodeSearchText is what the search looks in for a node, in lower case: its title (or command line, as its row shows
+// SearchText is what the search looks in for a node, in lower case: its title (or command line, as its row shows
 // it), id, command line, working directory, runner, environment variables (NAME=value), description, the resources
 // that it provides and requires, and its locks. The fields are on separate lines, so a phrase does not match across
 // them. It must be called with the tree locked; it does not change after the tree is loaded.
-func nodeSearchText(n *rt.Node) string {
+func SearchText(n *rt.Node) string {
 	c := n.Calculated
 	fields := []string{n.DisplayLabel(), n.Id, strings.Join(c.Args, " "), c.CWD, c.Runner, c.Description}
 	for _, name := range slices.Sorted(maps.Keys(c.Envs)) {
@@ -93,9 +93,9 @@ func nodeSearchText(n *rt.Node) string {
 	return strings.ToLower(strings.Join(fields, "\n"))
 }
 
-// searchTree returns the nodes that the tree view shows for a search: the nodes that match (true), and their parents
+// SearchTree returns the nodes that the tree view shows for a search: the nodes that match (true), and their parents
 // that do not match (false), so that the matching nodes are shown where they are in the tree
-func searchTree(nodes []*rt.Node, matches func(n *rt.Node) bool) map[*rt.Node]bool {
+func SearchTree(nodes []*rt.Node, matches func(n *rt.Node) bool) map[*rt.Node]bool {
 	shown := make(map[*rt.Node]bool)
 	for _, n := range nodes {
 		if !matches(n) {

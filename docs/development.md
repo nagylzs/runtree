@@ -94,6 +94,7 @@ The Windows code is tested by hand under [wine](https://www.winehq.org/), e.g.
 | `internal/rt` | the tree: parser, variables, statuses, scheduler, operations, dependencies and locks, events |
 | `internal/runner` | the runner protocol: client, server, the local runner, ssh runners and uploads |
 | `internal/gtkui` | the GTK 4 GUI |
+| `internal/nodeview` | what a frontend shows about the nodes, without GTK: the texts of the rows and the properties, the lists, the search, the manual operations |
 | `internal/headless` | `runtree-headless`: the run, its output on stdout, the events on stderr, the summary |
 | `internal/app` | what the two programs share: loading the tree, the lock file, the log database, stopping the processes |
 | `internal/rtrunners` | the embedded `rtrunner` binaries (`-tags rtrunners`) |
@@ -136,5 +137,6 @@ would pause fails, and the run ends when the root is finished, or when nothing r
 
 1. Add it to `NodeProperties` in `internal/rt/properties.go` (name, value kind, inherited, default, description).
 2. Parse it in `parser.go`, store it in `Parsed` / `Calculated` (`node.go`), substitute and inherit it in `vars.go`.
-3. Show it in the GUI (`internal/gtkui/nodeframe*.go`).
+3. Show it in the GUI: the Properties tab is `Properties` and `PropertyValues` in `internal/nodeview/properties.go`,
+   the other tabs are `internal/gtkui/nodeframe*.go`.
 4. Regenerate the schema and the properties reference (see above), and document it in the guide.

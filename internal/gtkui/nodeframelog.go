@@ -7,6 +7,7 @@ import (
 
 	glib2 "github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/nagylzs/runtree/internal/nodeview"
 	"github.com/nagylzs/runtree/internal/rt"
 )
 
@@ -121,7 +122,7 @@ func (d *NodeFrameLog) updateGUI() {
 	added := 0
 	node.RLockTree("NodeFrameLog.updateGUI")
 	for _, e := range entries {
-		if !shownIn(e, node) {
+		if !nodeview.LogShows(e, node) {
 			continue
 		}
 		d.writeEntry(&sb, e, node)
@@ -138,15 +139,6 @@ func (d *NodeFrameLog) updateGUI() {
 	if d.following {
 		d.view.ScrollToMark(d.end, 0, false, 0, 1)
 	}
-}
-
-// shownIn tells if the entry is shown in the log of the node: the events of the node and of the nodes below it,
-// and for the root node the events of the tree too
-func shownIn(e rt.LogEntry, node *rt.Node) bool {
-	if e.Node == nil {
-		return node.Parent == nil
-	}
-	return e.Node == node || node.ParentOf(e.Node)
 }
 
 // writeEntry writes the markup of a line, it must be called with the tree locked (for the labels of the nodes)

@@ -1,12 +1,11 @@
 package gtkui
 
 import (
-	"fmt"
 	"strings"
-	"time"
 
 	"github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/nagylzs/runtree/internal/nodeview"
 	"github.com/nagylzs/runtree/internal/rt"
 )
 
@@ -34,7 +33,7 @@ type TreeNodeView struct {
 	shown        nodeViewState // what the widgets show, see Update
 	Node         *rt.Node
 	Selected     bool
-	searchText   string // what the search of the navigator looks in (nodeSearchText)
+	searchText   string // what the search of the navigator looks in (nodeview.SearchText)
 	inContext    bool   // a parent of the nodes that the search found, it does not match (see setSearchContext)
 
 	// the position and the size in the navigator (see NodeNavigator.place)
@@ -46,9 +45,8 @@ type TreeNodeView struct {
 // (removing and adding its CSS class, resetting its state flags); over a remote X server or VNC, every redraw goes over
 // the network.
 type nodeViewState struct {
-	title, status, statusClass, tooltip, typeName string
-	elapsed                                       string // empty: hidden
-	hasTerm, selected, inList, hasChild, expanded bool
+	nodeview.Row
+	selected, inList bool
 }
 
 // NewTreeNodeView creates the row of a node (with the tree locked)
@@ -142,7 +140,7 @@ func NewTreeNodeView(tv *NodeNavigator, node *rt.Node) *TreeNodeView {
 		elapsedLabel: el,
 		Node:         node,
 		Selected:     false,
-		searchText:   nodeSearchText(node),
+		searchText:   nodeview.SearchText(node),
 	}
 	nw.toggled = exp.ConnectToggled(nw.toggleExpanded)
 	show.ConnectClicked(func() {
@@ -178,108 +176,40 @@ func (nw *TreeNodeView) toggleExpanded() {
 func (nw *TreeNodeView) Update(lockTree bool, who string) {
 	node := nw.Node
 
-	pid := 0
-	hasTerm := false
 	if lockTree {
 		node.RLockTree(who + " -> Update")
 	}
-	displayLabel := node.DisplayLabel()
-	status := node.Status
-	typ := node.Type
-	if node.Client != nil {
-		pid = node.Client.LastState().Pid
-		hasTerm = pid != 0
-	}
-	connecting := typ == rt.TypeRun && node.Starting(true)
-	sm := node.SchedulerMessage
-	timedOut := node.TimedOut
-	hasChild := node.HasChild()
-	expanded := node.Expanded
-	nProc := node.NProc
-	maxProc := node.MaxProc
-	selected := nw.Selected
-	failed, stopped := 0, ""
-	if hasChild && !rt.StatusFinished(status) {
-		failed = node.FailedRunNodes(true)
-		stopped = node.Stopped(true)
-	}
-
+	row := nodeview.NewRow(node)
 	if lockTree {
 		node.RUnlockTree()
 	}
-
-	sn := rt.StatusName(status)
-	if timedOut {
-		sn += ", timed out"
-	}
-	if connecting {
-		sn += ", connecting"
-	}
-	if sm != "" {
-		sn += ", " + sm
-	}
-	if pid > 0 {
-		sn += fmt.Sprintf(" PID=%d", pid)
-	} else if nProc > 0 {
-		if maxProc > 0 {
-			sn += fmt.Sprintf(" (%d/%d)", nProc, maxProc)
-		} else {
-			sn += fmt.Sprintf(" (%d)", nProc)
-		}
-	}
-	if stopped != "" {
-		sn += ", " + stopped // the paused nodes tell the failures
-	} else if failed > 0 {
-		sn += fmt.Sprintf(", %d failed", failed)
-	}
-	st := nodeViewState{
-		title:       displayLabel,
-		status:      sn,
-		statusClass: "status-" + strings.ToLower(rt.StatusName(status)),
-		tooltip:     rt.StatusDescription(status),
-		typeName:    rt.TypeName(typ),
-		hasTerm:     hasTerm,
-		selected:    selected,
-		inList:      nw.treeView.showsList(),
-		hasChild:    hasChild,
-		expanded:    expanded,
-	}
-	elapsed, totalElapsed := node.CalcElapsed()
-	if elapsed != time.Duration(0) {
-		if (elapsed - totalElapsed).Abs() < time.Second {
-			st.elapsed = fmtDuration(elapsed)
-		} else {
-			st.elapsed = fmt.Sprintf("%s tot=%s  ×%.1f",
-				fmtDuration(elapsed), fmtDuration(totalElapsed), float64(totalElapsed)/float64(elapsed))
-		}
-	}
-	nw.show(st)
+	nw.show(nodeViewState{Row: row, selected: nw.Selected, inList: nw.treeView.showsList()})
 }
 
 // show changes the widgets whose part of the state changed (a zero shown state shows everything)
 func (nw *TreeNodeView) show(st nodeViewState) {
 	old, first := nw.shown, nw.shown == nodeViewState{}
 	nw.shown = st
-	if first || st.title != old.title {
-		nw.titleLabel.SetText(st.title)
+	if first || st.Title != old.Title {
+		nw.titleLabel.SetText(st.Title)
 	}
-	if first || st.status != old.status {
-		nw.statusLabel.SetText(st.status)
+	if first || st.StatusText != old.StatusText {
+		nw.statusLabel.SetText(st.StatusText)
 	}
-	if first || st.hasTerm != old.hasTerm {
-		nw.termMark.SetVisible(st.hasTerm)
+	if first || st.HasTerm != old.HasTerm {
+		nw.termMark.SetVisible(st.HasTerm)
 	}
-	if first || st.statusClass != old.statusClass {
-		if old.statusClass != "" {
-			nw.status.RemoveCSSClass(old.statusClass)
+	if first || st.Status != old.Status {
+		if !first {
+			nw.status.RemoveCSSClass(statusClass(old.Status))
 		}
-		nw.status.AddCSSClass(st.statusClass)
+		nw.status.AddCSSClass(statusClass(st.Status))
 	}
-	if first || st.tooltip != old.tooltip {
-		nw.status.SetTooltipText(st.tooltip)
+	if first || st.Tooltip != old.Tooltip {
+		nw.status.SetTooltipText(st.Tooltip)
 	}
-	if first || st.typeName != old.typeName {
-		nw.typeLabel.SetText(st.typeName)
+	if first || st.TypeName != old.TypeName {
+		nw.typeLabel.SetText(st.TypeName)
 	}
 	if first || st.selected != old.selected {
 		if st.selected {
@@ -288,25 +218,25 @@ func (nw *TreeNodeView) show(st nodeViewState) {
 			nw.content.UnsetStateFlags(gtk.StateFlagChecked)
 		}
 	}
-	if first || st.elapsed != old.elapsed {
-		nw.elapsedLabel.SetText(st.elapsed)
-		nw.elapsedLabel.SetVisible(st.elapsed != "")
+	if first || st.Elapsed != old.Elapsed {
+		nw.elapsedLabel.SetText(st.Elapsed)
+		nw.elapsedLabel.SetVisible(st.Elapsed != "")
 	}
 	if first || st.inList != old.inList {
 		nw.expander.SetVisible(!st.inList)
 		nw.showInTree.SetVisible(st.inList)
 	}
-	if first || st.hasChild != old.hasChild {
-		nw.expander.SetSensitive(st.hasChild)
+	if first || st.HasChild != old.HasChild {
+		nw.expander.SetSensitive(st.HasChild)
 	}
 	// Expanded is also changed by the scheduler (expand_on_active, collapse_on_finished) and by ShowNode
-	if nw.expander.Active() != st.expanded {
+	if nw.expander.Active() != st.Expanded {
 		nw.expander.HandlerBlock(nw.toggled)
-		nw.expander.SetActive(st.expanded)
+		nw.expander.SetActive(st.Expanded)
 		nw.expander.HandlerUnblock(nw.toggled)
 	}
-	if st.hasChild && (first || st.expanded != old.expanded) {
-		if st.expanded {
+	if st.HasChild && (first || st.Expanded != old.Expanded) {
+		if st.Expanded {
 			nw.icon.SetFromIconName(IconExpanded)
 		} else {
 			nw.icon.SetFromIconName(IconCollapsed)
@@ -330,4 +260,9 @@ func (nw *TreeNodeView) setSearchContext(inContext bool) {
 
 func (nw *TreeNodeView) afterClicked(nPress int, x, y float64) {
 	nw.treeView.afterNodeClicked(nw, nPress, x, y)
+}
+
+// statusClass is the CSS class of a status (main.css)
+func statusClass(status rt.Status) string {
+	return "status-" + strings.ToLower(rt.StatusName(status))
 }

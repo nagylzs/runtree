@@ -1,4 +1,4 @@
-package gtkui
+package nodeview
 
 import (
 	"testing"

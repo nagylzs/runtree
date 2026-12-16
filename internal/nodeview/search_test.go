@@ -1,4 +1,4 @@
-package gtkui
+package nodeview
 
 import (
 	"reflect"
@@ -23,7 +23,7 @@ func TestParseNodeQuery(t *testing.T) {
 		{`"wait to calm`, []string{"wait to calm"}, nil}, // an unclosed phrase
 		{`""  + -`, nil, nil},
 	} {
-		q := parseNodeQuery(tc.text)
+		q := ParseQuery(tc.text)
 		if !reflect.DeepEqual(q.include, tc.include) || !reflect.DeepEqual(q.exclude, tc.exclude) {
 			t.Errorf("%q: include %q, exclude %q; want %q, %q", tc.text, q.include, q.exclude, tc.include, tc.exclude)
 		}
@@ -46,7 +46,7 @@ func TestNodeSearch(t *testing.T) {
 		Provides:    set.FromArray([]string{"dev-db"}),
 		XLocks:      set.FromArray([]string{"pg-cluster"}),
 	}}
-	text := nodeSearchText(node)
+	text := SearchText(node)
 	for query, want := range map[string]bool{
 		"SHOP clone":           true,  // the title
 		"shop -clone":          false, // an excluded word
@@ -64,13 +64,13 @@ func TestNodeSearch(t *testing.T) {
 		`"clone clone-shop"`:   false, // a phrase does not match across the fields
 		"uat":                  false,
 	} {
-		if got := parseNodeQuery(query).Matches(text); got != want {
+		if got := ParseQuery(query).Matches(text); got != want {
 			t.Errorf("%q: %v, want %v", query, got, want)
 		}
 	}
 	// a node without a title is found by its command line, as its row shows it
 	untitled := &rt.Node{Id: "n1", Calculated: rt.Calculated{Args: []string{"make", "test"}}}
-	if text := nodeSearchText(untitled); !parseNodeQuery(`"make test"`).Matches(text) {
+	if text := SearchText(untitled); !ParseQuery(`"make test"`).Matches(text) {
 		t.Errorf("a node without a title: %q", text)
 	}
 }
@@ -85,7 +85,7 @@ func TestSearchTree(t *testing.T) {
 	post := &rt.Node{Id: "post", Parent: root}
 	nodes := []*rt.Node{root, hosts, web1, web2, web2check, post}
 	search := func(ids ...string) map[string]bool {
-		shown := searchTree(nodes, func(n *rt.Node) bool {
+		shown := SearchTree(nodes, func(n *rt.Node) bool {
 			for _, id := range ids {
 				if n.Id == id {
 					return true
@@ -118,8 +118,8 @@ func TestSearchTree(t *testing.T) {
 
 func TestFoundText(t *testing.T) {
 	for n, want := range map[int]string{0: "Not found", 1: "1 node found", 12: "12 nodes found"} {
-		if got := foundText(n); got != want {
-			t.Errorf("foundText(%d) = %q, want %q", n, got, want)
+		if got := FoundText(n); got != want {
+			t.Errorf("FoundText(%d) = %q, want %q", n, got, want)
 		}
 	}
 }

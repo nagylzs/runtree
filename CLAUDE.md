@@ -133,14 +133,19 @@ unlocked; callers are responsible for holding the tree lock. `schedule()` must b
 Callbacks from runner goroutines (`procStateChanged`, `onError`) acquire the lock themselves. Keep this discipline
 when adding methods.
 
+### Frontend logic (`internal/nodeview`)
+What a frontend shows about the nodes, without GTK (it must not import gotk4): the texts of the rows (`NewRow`) and of
+the selected node (`StatusText`), the properties (`PropertyValues`), the lists by status (`navmode.go`), the search
+(`search.go`), the manual operations with their messages and the unprovide plan (`ops.go`, `unprovide.go`). New texts
+and rules that a TUI would need too belong here, `gtkui` has the widgets.
+
 ### GUI (`internal/gtkui`)
 Package-level globals `RunTree`, `Application`, `GtkApplication` (`global.go`). `RunTreeApp` owns the VTE terminals
 (one per node id). The GUI is updated every second by timers of the main loop (`RunTreeApp.Start`, `NodeFrame`), and
 by event-driven `navigator.UpdateNode` calls. `mainpaned.go` splits into `nodenavigator.go` (tree list,
-`treenodeview.go` rows, `search.go` the search) and `nodeframe*.go` (the selected node: the header with the operation
-buttons, whose icons are drawn in `opicons.go`, and the tabs: properties with the dependencies, log, description, vars,
-envs). Styling is in
-the embedded `main.css`, with named colors (`@rt_*`) from the dark or light palette (`palette.go`) that fits the
+`treenodeview.go` rows; the search is in `nodeview`) and `nodeframe*.go` (the selected node: the header with the
+operation buttons, whose icons are drawn in `opicons.go`, and the tabs: properties with the dependencies, log,
+description, vars, envs). Styling is in the embedded `main.css`, with named colors (`@rt_*`) from the dark or light palette (`palette.go`) that fits the
 theme in use (`appearance.go`: system/dark/light, the ☰ menu, saved in `settings.go`). All GTK calls must happen on
 the GTK main thread. `RunApplication` sets `GSK_RENDERER=cairo` when it is not set (fast without a GPU, e.g. over
 VNC; not on macOS, where it clips the tops of the characters), hidden from the node processes by `runner.HideEnv`.
@@ -160,7 +165,8 @@ signals arrive, and GLib's sources share one, so goroutines that added sources f
   regenerate them with `go test ./internal/rt/ -run 'TestSchemaFileIsUpToDate|TestPropertiesDocIsUpToDate'
   -update-schema -update-docs` (tests fail if they are stale; `propertyGuide` in `docs_test.go` needs its section of
   the guide), parsing in `parser.go`, a `Parsed`/`Calculated` field in `node.go`, substitution/inheritance in
-  `vars.go`, GUI display in the relevant `nodeframe*.go`, and its description in the guide (docs/).
+  `vars.go`, GUI display in `nodeview/properties.go` or the relevant `nodeframe*.go`, and its description
+  in the guide (docs/).
 - Docs tests: `TestDocLinks` checks the relative links of README.md and docs/, `TestOptionsDocumented`
   (internal/config) that every option is in docs/reference/cli.md, `TestExampleTrees` the examples.
 - Windows/Unix split uses `//go:build` files in `internal/runner` and `internal/signal`.

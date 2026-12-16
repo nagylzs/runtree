@@ -8,6 +8,7 @@ import (
 	"github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	vte "github.com/nagylzs/gotk4-vte"
+	"github.com/nagylzs/runtree/internal/nodeview"
 	"github.com/nagylzs/runtree/internal/rt"
 )
 
@@ -22,21 +23,17 @@ type MainPaned struct {
 	termProbe   *vte.Terminal // invisible terminal over the whole terminal area, it tells the size of the area
 
 	lastToggleButton *gtk.ToggleButton
-	navModeButtons   map[NavMode]*gtk.ToggleButton
+	navModeButtons   map[nodeview.NavMode]*gtk.ToggleButton
 	navModeMenu      *gtk.MenuButton // shows the mode, its popover has navModeButtons
 	cbRunOnly        *gtk.CheckButton
-	attention        map[NavMode]*attentionButton // next to cbRunOnly, see attentionModes
-	search           *gtk.SearchEntry             // the search of the navigator, below the view switcher
+	attention        map[nodeview.NavMode]*attentionButton // next to cbRunOnly, see nodeview.AttentionModes
+	search           *gtk.SearchEntry                      // the search of the navigator, below the view switcher
 }
 
 // searchTooltip explains the search entry
 const searchTooltip = `Find nodes by words in their title, id, command line, working directory, runner, environment ` +
 	`variables, description, resources and locks. A node must have every word, and none of the -words; ` +
 	`"two words" is a phrase. The tree shows the nodes found with their parents, a list the nodes found in it.`
-
-// attentionModes are the lists of the nodes that may need the user: next to the view switcher, a button shows how
-// many nodes they have (when they have any), and opens the list
-var attentionModes = []NavMode{NavModeFailed, NavModePaused}
 
 // attentionButton shows the number of the nodes of an attention mode, in the color of their status
 type attentionButton struct {
@@ -85,7 +82,7 @@ func NewMainPaned() *MainPaned {
 	var nav = NewNodeNavigator()
 	nav.found = found
 	search.ConnectSearchChanged(func() {
-		nav.SetQuery(parseNodeQuery(search.Text()))
+		nav.SetQuery(nodeview.ParseQuery(search.Text()))
 	})
 	search.ConnectStopSearch(func() {
 		search.SetText("")
@@ -100,23 +97,23 @@ func NewMainPaned() *MainPaned {
 	// the rows are as wide as the navigator (see rowWidth)
 	navScroll.HAdjustment().NotifyProperty("page-size", nav.WidthChanged)
 
-	navModeMenu.SetLabel(NavModeName(nav.Mode()))
+	navModeMenu.SetLabel(nodeview.NavModeName(nav.Mode()))
 
 	cbRunOnly := gtk.NewCheckButton()
 	cbRunOnly.SetLabel("Run nodes only")
 	cbRunOnly.SetTooltipText("When checked, only Run nodes will be shown in the list")
 	cbRunOnly.SetActive(nav.OnlyShowRunNodes())
-	cbRunOnly.SetVisible(nav.Mode() != NavModeTree)
+	cbRunOnly.SetVisible(nav.Mode() != nodeview.NavModeTree)
 	cbRunOnly.ConnectToggled(func() {
 		nav.SetOnlyShowRunNodes(cbRunOnly.Active())
 		Application.pane.updateNavModeButtons() // the counts
 	})
 
-	navModeButtons := make(map[NavMode]*gtk.ToggleButton)
+	navModeButtons := make(map[nodeview.NavMode]*gtk.ToggleButton)
 
-	addNavModeButton := func(toolTip string, navMode NavMode, group *gtk.ToggleButton) *gtk.ToggleButton {
+	addNavModeButton := func(toolTip string, navMode nodeview.NavMode, group *gtk.ToggleButton) *gtk.ToggleButton {
 		tb := gtk.NewToggleButton()
-		tb.SetLabel(NavModeName(navMode))
+		tb.SetLabel(nodeview.NavModeName(navMode))
 		tb.SetTooltipText(toolTip)
 		tb.SetGroup(group)
 		if navMode == nav.Mode() {
@@ -135,15 +132,15 @@ func NewMainPaned() *MainPaned {
 		navModeButtons[navMode] = tb
 		return tb
 	}
-	tbTree := addNavModeButton(navModeTooltip(NavModeTree), NavModeTree, nil)
-	for _, nm := range AllListNavModes {
-		addNavModeButton(navModeTooltip(nm), nm, tbTree)
+	tbTree := addNavModeButton(nodeview.NavModeTooltip(nodeview.NavModeTree), nodeview.NavModeTree, nil)
+	for _, nm := range nodeview.AllListNavModes {
+		addNavModeButton(nodeview.NavModeTooltip(nm), nm, tbTree)
 	}
 	navRow.Append(cbRunOnly)
-	attention := make(map[NavMode]*attentionButton)
-	for _, nm := range attentionModes {
+	attention := make(map[nodeview.NavMode]*attentionButton)
+	for _, nm := range nodeview.AttentionModes {
 		icon := iconFail
-		if nm == NavModePaused {
+		if nm == nodeview.NavModePaused {
 			icon = iconPause
 		}
 		content, _, count := newOpButtonContent(icon, "")
@@ -152,7 +149,7 @@ func NewMainPaned() *MainPaned {
 		b.SetChild(content)
 		b.SetVAlign(gtk.AlignCenter)
 		b.AddCSSClass("attention")
-		b.AddCSSClass("status-" + strings.ToLower(NavModeName(nm)))
+		b.AddCSSClass("status-" + strings.ToLower(nodeview.NavModeName(nm)))
 		b.SetVisible(false) // until there are such nodes
 		b.ConnectClicked(func() {
 			Application.pane.setNavMode(nm)
@@ -239,16 +236,16 @@ func setInitialPosition(p *gtk.Paned, pos int) {
 // ShowInTree switches to the tree view mode, clears the search, and selects the node in the tree (see
 // NodeNavigator.ShowNode). It must be called from the main gtk loop, with the tree unlocked.
 func (m *MainPaned) ShowInTree(node *rt.Node) {
-	m.setNavMode(NavModeTree)
+	m.setNavMode(nodeview.NavModeTree)
 	m.navigator.ShowNode(node)
-	m.navigator.SetQuery(nodeQuery{}) // at once (the search entry tells it later), after the node is selected
+	m.navigator.SetQuery(nodeview.Query{}) // at once (the search entry tells it later), after the node is selected
 	m.search.SetText("")
 }
 
 // setNavMode switches the navigator to a view mode (main gtk loop, the tree unlocked)
-func (m *MainPaned) setNavMode(mode NavMode) {
+func (m *MainPaned) setNavMode(mode nodeview.NavMode) {
 	m.navModeButtons[mode].SetActive(true)
-	m.cbRunOnly.SetVisible(mode != NavModeTree)
+	m.cbRunOnly.SetVisible(mode != nodeview.NavModeTree)
 	m.navigator.SetMode(mode)
 	m.updateNavModeButtons()
 }
@@ -268,10 +265,10 @@ func (m *MainPaned) updateNavModeButtons() {
 	defer RunTree.RUnlock()
 
 	onlyRun := m.navigator.OnlyShowRunNodes()
-	counts := navModeCounts(RunTree.Nodes, onlyRun)
+	counts := nodeview.NavModeCounts(RunTree.Nodes, onlyRun)
 
 	for nm, tb := range m.navModeButtons {
-		lbl := NavModeName(nm)
+		lbl := nodeview.NavModeName(nm)
 		if cnt, ok := counts[nm]; ok {
 			lbl = fmt.Sprintf("%s (%d)", lbl, cnt)
 		}
@@ -289,34 +286,8 @@ func (m *MainPaned) updateNavModeButtons() {
 			b.SetVisible(cnt > 0)
 		}
 		setText(b.count, strconv.Itoa(cnt))
-		if tip := attentionTooltip(nm, cnt, onlyRun); b.TooltipText() != tip {
+		if tip := nodeview.AttentionTooltip(nm, cnt, onlyRun); b.TooltipText() != tip {
 			b.SetTooltipText(tip)
 		}
 	}
-}
-
-// navModeCounts returns the number of the nodes in the tree and in each list (with the tree locked)
-func navModeCounts(nodes []*rt.Node, onlyRun bool) map[NavMode]int {
-	counts := make(map[NavMode]int)
-	counts[NavModeTree] = len(nodes)
-	for _, node := range nodes {
-		for _, nm := range AllListNavModes {
-			if listShows(nm, node, onlyRun) {
-				counts[nm]++
-			}
-		}
-	}
-	return counts
-}
-
-// attentionTooltip is the tooltip of the button of an attention mode, e.g. "3 failed run nodes: show them"
-func attentionTooltip(mode NavMode, count int, onlyRun bool) string {
-	what, them := "node", "it"
-	if onlyRun {
-		what = "run node"
-	}
-	if count != 1 {
-		what, them = what+"s", "them"
-	}
-	return fmt.Sprintf("%d %s %s: show %s", count, strings.ToLower(NavModeName(mode)), what, them)
 }
