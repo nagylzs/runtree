@@ -80,7 +80,7 @@ Runs the tree in a text terminal (see [the text mode interface](../tui.md)).
 
 | Option | Description |
 |--------|-------------|
-| `-v`, `--verbose` | log the information messages (the events of the tree) too; the log is printed on stderr at the exit, or at once when stderr is redirected |
+| `-v`, `--verbose` | log the information messages (the events of the tree) too; the log is printed on stderr at the exit (without `-v` only the errors), or at once when stderr is redirected |
 | `-d`, `--debug` | log the debug messages too |
 | `--log-format=text\|json` | the format of the log on stderr (`text` by default) |
 | `--version` | print the version, and exit |

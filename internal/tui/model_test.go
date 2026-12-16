@@ -335,6 +335,12 @@ func TestQuit(t *testing.T) {
 	if press(t, m, "q", "y", "enter"); m.stopping || m.dialog == nil {
 		t.Error("stopped without the answer")
 	}
+	if press(t, m, "1", "enter"); m.stopping || !strings.Contains(strings.Join(screen(t, m), "\n"), "Wrong answer") {
+		t.Error("a wrong answer is not told")
+	}
+	if press(t, m, "2"); strings.Contains(strings.Join(screen(t, m), "\n"), "Wrong answer") {
+		t.Error("the next answer is told to be wrong")
+	}
 	m.Update(quitMsg{}) // e.g. SIGINT, the dialog stays
 	if m.dialog != d {
 		t.Error("another dialog")
@@ -424,5 +430,41 @@ func TestHeldLog(t *testing.T) {
 	if out.Len() > 3*maxHeldLog || lines[len(lines)-1] != "line 99999" || !strings.HasPrefix(lines[0], "(") ||
 		!strings.HasPrefix(lines[1], "line ") {
 		t.Errorf("%d bytes, %q %q", out.Len(), lines[:2], lines[len(lines)-1])
+	}
+}
+
+// The status line tells what quitting waits for, also when the processes have exited already
+func TestStoppingText(t *testing.T) {
+	m := newTestModel(t, testTree, 100, 10)
+	m.stopping = true
+	if last := screen(t, m)[9]; !strings.Contains(last, "closing the connections") {
+		t.Errorf("status line: %q", last)
+	}
+}
+
+// A message disappears at the next key
+func TestMessage(t *testing.T) {
+	m := newTestModel(t, testTree, 100, 10)
+	m.show("a\nmessage")
+	if last := screen(t, m)[9]; !strings.Contains(last, "a message") {
+		t.Errorf("status line: %q", last)
+	}
+	press(t, m, "down")
+	if last := screen(t, m)[9]; strings.Contains(last, "message") {
+		t.Errorf("status line after a key: %q", last)
+	}
+}
+
+// A description that does not fit is shown below the menu
+func TestMenuDetail(t *testing.T) {
+	m := newTestModel(t, testTree, 100, 20)
+	long := strings.Repeat("word ", 30) + "end"
+	m.dialog = &menu{title: "Menu", items: []menuItem{{label: "One", detail: long}, {label: "Two", detail: "short"}}}
+	if got := strings.Join(screen(t, m), "\n"); !strings.Contains(got, "…") || !strings.Contains(got, "end") {
+		t.Errorf("the long description:\n%s", got)
+	}
+	press(t, m, "down")
+	if got := strings.Join(screen(t, m), "\n"); strings.Contains(got, "end") {
+		t.Errorf("the short description:\n%s", got)
 	}
 }

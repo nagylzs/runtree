@@ -77,6 +77,7 @@ func (d *menu) choose(m *model, i int) dialog {
 func (d *menu) view(_ *model, w, h int) []string {
 	rows := append([]string{styleTitle.Render(d.title), ""}, wrap(d.text, w)...)
 	room := max(h-len(rows)-2, 1) // for the items
+	var detail []string
 	top := max(min(d.sel-room/2, len(d.items)-room), 0)
 	for i := top; i < min(top+room, len(d.items)); i++ {
 		it := d.items[i]
@@ -100,9 +101,17 @@ func (d *menu) view(_ *model, w, h int) []string {
 		if it.detail != "" {
 			s += " " + styleDim.Render(it.detail)
 		}
-		rows = append(rows, s)
+		cut := ansi.Truncate(s, w, "…")
+		rows = append(rows, cut)
+		if i == d.sel && cut != s {
+			detail = wrap(it.detail, w) // the whole text, below the items
+		}
 	}
-	return append(rows, "", styleDim.Render("↑↓ select   Enter choose   Esc cancel"))
+	rows = append(rows, "", styleDim.Render("↑↓ select   Enter choose   Esc cancel"))
+	if detail != nil {
+		rows = append(append(rows, ""), detail...)
+	}
+	return rows
 }
 
 // opKeys are the keys of the operations in the menu, the upper case ones are for all the nodes below
@@ -222,6 +231,7 @@ func newUnprovideMenu(node *rt.Node, op rt.NodeOp, recursive bool, info *nodevie
 type quitDialog struct {
 	a, b   int
 	answer string
+	wrong  bool // the last answer
 }
 
 func newQuitDialog() *quitDialog {
@@ -238,9 +248,10 @@ func (d *quitDialog) key(m *model, k string) (dialog, tea.Cmd) {
 		if d.answer == strconv.Itoa(d.a+d.b) || len(m.unfinished()) == 0 {
 			return nil, m.stop(0)
 		}
-		d.answer = ""
+		d.wrong, d.answer = d.answer != "", ""
 	case len(k) == 1 && k >= "0" && k <= "9" && len(d.answer) < 4:
 		d.answer += k
+		d.wrong = false
 	}
 	return d, nil
 }
@@ -263,7 +274,11 @@ func (d *quitDialog) view(m *model, w, _ int) []string {
 	}
 	rows = append(rows, "")
 	rows = append(rows, wrap(fmt.Sprintf("To quit, answer this: how much is %d + %d?", d.a, d.b), w)...)
-	return append(rows, "> "+d.answer+"█", "", styleDim.Render("Enter quit   Esc stay"))
+	input := "> " + d.answer + "█"
+	if d.wrong {
+		input += styleMessage.Render("  Wrong answer, try again")
+	}
+	return append(rows, input, "", styleDim.Render("Enter quit   Esc stay"))
 }
 
 // helpDialog lists the keys

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nagylzs/runtree/internal/app"
 	"github.com/nagylzs/runtree/internal/config"
@@ -135,6 +136,26 @@ func TestLogShows(t *testing.T) {
 	} {
 		if got := LogShows(tc.entry, tc.node); got != tc.want {
 			t.Errorf("%s: %v", tc.name, got)
+		}
+	}
+}
+
+func TestElapsedText(t *testing.T) {
+	const s = time.Second
+	for _, c := range []struct {
+		elapsed, total time.Duration
+		active         bool
+		want           string
+	}{
+		{0, 0, true, ""},
+		{68 * s, 67 * s, true, "01:08"}, // the total is a cycle behind
+		{68 * s, 66900 * time.Millisecond, true, "01:08"},
+		{68 * s, 136 * s, true, "01:08 tot=02:16  ×2.0"},
+		{68 * s, 66 * s, false, "01:08 tot=01:06  ×1.0"}, // e.g. it waited for a lock
+		{68 * s, 68 * s, false, "01:08"},
+	} {
+		if got := elapsedText(c.elapsed, c.total, c.active); got != c.want {
+			t.Errorf("%v, %v, %v: %q, want %q", c.elapsed, c.total, c.active, got, c.want)
 		}
 	}
 }

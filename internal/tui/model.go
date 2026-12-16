@@ -156,6 +156,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		m.countdown.Stay, m.exitIn = true, -1
 		return nil
 	}
+	m.show("") // the user has seen the last message
 	k := msg.String()
 	if m.dialog != nil {
 		var cmd tea.Cmd

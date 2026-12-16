@@ -59,16 +59,30 @@ func NewRow(node *rt.Node) Row {
 	}
 	r.StatusText = sn + problemsText(node)
 
-	elapsed, totalElapsed := node.CalcElapsed()
-	if elapsed != time.Duration(0) {
-		if (elapsed - totalElapsed).Abs() < time.Second {
-			r.Elapsed = FormatDuration(elapsed)
-		} else {
-			r.Elapsed = fmt.Sprintf("%s tot=%s  ×%.1f",
-				FormatDuration(elapsed), FormatDuration(totalElapsed), float64(totalElapsed)/float64(elapsed))
-		}
+	elapsed, total := node.CalcElapsed()
+	if node.Type == rt.TypeRun {
+		total = elapsed // it has one process
 	}
+	r.Elapsed = elapsedText(elapsed, total, rt.StatusActive(node.Status))
 	return r
+}
+
+// elapsedText is the elapsed time of a node, and the total time of the processes below it when it is different. While
+// the node is active, the total is up to a scheduler cycle (a second) behind: a difference that small is not shown, the
+// total would appear and disappear every second.
+func elapsedText(elapsed, total time.Duration, active bool) string {
+	if elapsed == 0 {
+		return ""
+	}
+	same := time.Second
+	if active {
+		same = 2 * time.Second
+	}
+	if (elapsed - total).Abs() < same {
+		return FormatDuration(elapsed)
+	}
+	return fmt.Sprintf("%s tot=%s  ×%.1f", FormatDuration(elapsed), FormatDuration(total),
+		float64(total)/float64(elapsed))
 }
 
 // StatusText is the status of the selected node with its details, e.g. "Failed, timed out". It must be called with the

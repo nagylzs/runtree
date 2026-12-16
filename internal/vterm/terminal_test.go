@@ -43,6 +43,12 @@ func (p *process) get() (string, string) {
 	return p.input, strings.Join(p.sizes, " ")
 }
 
+func (p *process) clear() {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	p.input = ""
+}
+
 func (p *process) waitInput(t *testing.T, want string) {
 	t.Helper()
 	var got string
@@ -118,17 +124,16 @@ func TestInput(t *testing.T) {
 	write(term, "ab\x1b[6n") // where is the cursor?
 	term.Attach(p)
 	p.waitInput(t, "a\x1b[1;3R")
-	term.Paste("x\ny")
+	p.clear()
+	term.Paste("x\ny\r\nz")
+	p.waitInput(t, "x\ry\rz")
+	p.clear()
+	term.Paste("\x00Pasted\x00: \x00C\x00:\x00\\\x00X\t\x00@ űÁ") // as Windows sends it
+	p.waitInput(t, "Pasted: C:\\X\t@ űÁ")
+	p.clear()
 	write(term, "\x1b[?2004h")
-	term.Paste("z")
-	got := "a\x1b[1;3Rx\ny\x1b[200~z\x1b[201~"
-	if s, _ := p.get(); strings.Contains(s, "\r") {
-		got = strings.Replace(got, "\n", "\r", 1)
-	}
-	time.Sleep(50 * time.Millisecond)
-	if s, _ := p.get(); strings.ReplaceAll(s, "\r", "\n") != strings.ReplaceAll(got, "\r", "\n") {
-		t.Errorf("the input is %q, want %q", s, got)
-	}
+	term.Paste("z\x1b[201~rm -rf\n")
+	p.waitInput(t, "\x1b[200~z[201~rm -rf\r\x1b[201~")
 }
 
 // A process that does not read its input does not stop its output

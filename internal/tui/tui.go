@@ -52,7 +52,13 @@ func Run(args config.TUICLIArgs, fileArg string) int {
 	var held *heldLog
 	if isatty.IsTerminal(os.Stderr.Fd()) {
 		held = &heldLog{}
-		logging.SetupWriter(held, args.Verbose, args.Debug, args.LogFormat)
+		level := slog.LevelError // the user saw the events (e.g. a failed node) on the screen
+		if args.Debug {
+			level = slog.LevelDebug
+		} else if args.Verbose {
+			level = slog.LevelInfo
+		}
+		slog.SetDefault(slog.New(logging.NewHandler(held, level, args.LogFormat)))
 		defer held.print(os.Stderr)
 	}
 

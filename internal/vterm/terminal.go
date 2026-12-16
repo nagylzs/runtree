@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"unicode"
 
 	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -193,8 +194,17 @@ func cleanKey(k Key) (Key, bool) {
 	return k, k.Text != "" || !none
 }
 
-// Paste sends a text to the process, as a terminal pastes it
+// Paste sends a text to the process, as a terminal pastes it: the line breaks are Enter keys, and the other control
+// characters are dropped. An escape sequence in the text could end a bracketed paste, so that the rest would be typed;
+// and on Windows the input library puts a NUL before the characters that need Shift or AltGr (see cleanKey).
 func (t *Terminal) Paste(text string) {
+	text = strings.NewReplacer("\r\n", "\r", "\n", "\r").Replace(text)
+	text = strings.Map(func(r rune) rune {
+		if r != '\t' && r != '\r' && unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text)
 	t.lock.Lock()
 	defer t.lock.Unlock()
 	if t.em != nil {

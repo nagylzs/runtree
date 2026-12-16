@@ -166,7 +166,11 @@ func (m *model) footer(w int) string {
 	focus := keyLabel(m.focusKey)
 	switch {
 	case m.stopping:
-		left = styleMessage.Render("Stopping, waiting for: " + strings.Join(m.running(), ", "))
+		text := "Stopping, closing the connections" // the clients wait for the end of the output
+		if running := m.running(); len(running) > 0 {
+			text = "Stopping, waiting for: " + strings.Join(running, ", ")
+		}
+		left = styleMessage.Render(text)
 	case m.exitIn >= 0:
 		left = styleMessage.Render(fmt.Sprintf("The tree finished: %s. runtree-tui exits in %d seconds, press a key to stay",
 			rt.StatusName(m.tree.Root.Status), m.exitIn))

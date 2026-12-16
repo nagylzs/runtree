@@ -15,18 +15,13 @@ import (
 // Setup makes the default logger write to stderr, at Warn level, Info with verbose, Debug with debug. format is
 // "text" (colored on a terminal) or "json" (one object per line).
 func Setup(verbose, debug bool, format string) {
-	SetupWriter(os.Stderr, verbose, debug, format)
-}
-
-// SetupWriter is Setup with another writer instead of stderr.
-func SetupWriter(w io.Writer, verbose, debug bool, format string) {
 	level := slog.LevelWarn
 	if debug {
 		level = slog.LevelDebug
 	} else if verbose {
 		level = slog.LevelInfo
 	}
-	slog.SetDefault(slog.New(glibHandler(NewHandler(w, level, format))))
+	slog.SetDefault(slog.New(glibHandler(NewHandler(os.Stderr, level, format))))
 }
 
 // NewHandler returns a text or JSON handler for w.

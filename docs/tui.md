@@ -50,7 +50,7 @@ The mark before a node is its status: `·` Waiting, `*` Frozen, `●` Running, `
 Paused. The right end of the status line counts the failed and the paused nodes. A node that has no terminal (a `seq`, a
 `par`, or a node that was not started) shows its properties in the place of it.
 
-A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` on the local runner, whatever terminal
+A text is pasted without its control characters. A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` on the local runner, whatever terminal
 `runtree-tui` runs in.
 
 ## Operations
@@ -76,14 +76,15 @@ So **start it in `tmux` or `screen` when the tree must survive a lost ssh connec
 With `--exit-on-finish` it exits 10 seconds after the root node is finished, unless you press a key, and the exit code
 tells how the tree ended, like the one of the [GUI](gui.md#closing-runtree).
 
-The messages of the log would be written over the screen, so they are printed when it exits (the last 64 kB). To keep
-all of them, redirect stderr: `runtree-tui -v deploy.rt.yaml 2>runtree.log`.
+The messages of the log would be written over the screen, so they are printed when it exits: only the errors, or with
+`-v` all the events of the tree (the last 64 kB). To keep all of them, redirect stderr: `runtree-tui -v deploy.rt.yaml 2>runtree.log`.
 
 ## What is missing
 
 - The search, the lists by status, and the log, variable and environment tabs of the GUI; the properties of a node that
   has a terminal.
 - The mouse. The selection of text is the one of the terminal that you use.
+- The question of the GUI before it pastes several lines: here they are pasted at once, so a shell may run them.
 - A few rare sequences in the terminals: the insert mode (`ESC [ 4 h`) and the second character set (SO and SI). When the
   window gets narrower, the long lines that are already there are cut, not wrapped.
 - **Windows is experimental.** Ctrl+Space cannot be typed (the input library reports every press of Shift, Ctrl and

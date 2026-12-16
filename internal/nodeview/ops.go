@@ -74,7 +74,7 @@ func SendSignal(node *rt.Node, name string, recursive bool, show func(message st
 	defer node.UnLockTree()
 	if !recursive && node.Client == nil {
 		if node.Starting(true) {
-			show(node.Id + " is still connecting to its runner")
+			show(nodeLabel(node) + " is still connecting to its runner")
 		}
 		return
 	}
@@ -90,7 +90,7 @@ func sendSignal(node *rt.Node, name string, recursive bool, show func(message st
 	if err != nil {
 		show("Failed to send signal: " + err.Error())
 	} else if sent {
-		show(fmt.Sprintf("Sending signal %s to %s", name, node.Id))
+		show(fmt.Sprintf("Sending signal %s to %s", name, nodeLabel(node)))
 	}
 	if recursive {
 		for _, sub := range node.Nodes {
