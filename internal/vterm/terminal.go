@@ -197,7 +197,7 @@ func cleanKey(k Key) (Key, bool) {
 // Paste sends a text to the process, as a terminal pastes it: the line breaks are Enter keys, and the other control
 // characters are dropped (an escape sequence in the text could end a bracketed paste, so that the rest would be typed).
 func (t *Terminal) Paste(text string) {
-	text = cleanPaste(text)
+	text = CleanPaste(text)
 	t.lock.Lock()
 	defer t.lock.Unlock()
 	if t.em != nil {
@@ -205,10 +205,10 @@ func (t *Terminal) Paste(text string) {
 	}
 }
 
-// cleanPaste returns the input of a pasted text, see Paste. On Windows the input library puts a NUL before the characters
+// CleanPaste returns the input of a pasted text, see Paste: its line breaks are CRs. On Windows the input library puts a NUL before the characters
 // that need Shift, Ctrl or AltGr (see cleanKey), and it gives both CR and LF as LF. LF is a key with Ctrl there, so it has
 // a NUL, and CR has not: this way CR LF is one line break, and an empty line is kept.
-func cleanPaste(text string) string {
+func CleanPaste(text string) string {
 	if strings.Contains(text, "\x00") {
 		text = strings.NewReplacer("\x00\n", "\n", "\n", "\r").Replace(text)
 	}

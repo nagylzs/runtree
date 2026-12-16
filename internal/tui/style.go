@@ -8,10 +8,11 @@ import (
 	"github.com/nagylzs/runtree/internal/rt"
 )
 
-// Only the 16 colors of the terminal are used, so they fit its dark or light theme
+// The colors are from the 16 colors of the terminal, so they fit its dark or light theme, except the gray: it can be read
+// on both. (Many terminals do not show faint text, and bright black is the background in some themes.)
 var (
 	styleTitle    = lipgloss.NewStyle().Bold(true)
-	styleDim      = lipgloss.NewStyle().Faint(true)
+	styleDim      = lipgloss.NewStyle().Foreground(lipgloss.Color("244"))
 	styleSelected = lipgloss.NewStyle().Reverse(true)
 	styleOther    = lipgloss.NewStyle().Bold(true).Underline(true) // the selected node, when the tree has no focus
 	styleMessage  = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)

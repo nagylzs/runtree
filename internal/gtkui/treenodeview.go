@@ -33,8 +33,8 @@ type TreeNodeView struct {
 	shown        nodeViewState // what the widgets show, see Update
 	Node         *rt.Node
 	Selected     bool
-	searchText   string // what the search of the navigator looks in (nodeview.SearchText)
-	inContext    bool   // a parent of the nodes that the search found, it does not match (see setSearchContext)
+	searchText   nodeview.Text // what the search of the navigator looks in (nodeview.SearchText)
+	inContext    bool          // a parent of the nodes that the search found, it does not match (see setSearchContext)
 
 	// the position and the size in the navigator (see NodeNavigator.place)
 	x, y, width, height float64

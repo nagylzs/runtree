@@ -69,6 +69,9 @@ func (t *Tree) newId() string {
 	}
 }
 
+// HasGeneratedId tells if the id was not given in the tree file: it is a number in the order of the nodes, like n12
+func (n *Node) HasGeneratedId() bool { return n.generatedId }
+
 // addNodeById registers the node by its id. A node with a generated id gives up its id when another node has it
 // explicitly (generated ids look like "n12", so they can be given explicitly too).
 func (t *Tree) addNodeById(n *Node) error {

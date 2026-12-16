@@ -39,9 +39,13 @@ has exited, so that a key that comes too late is not a command of the tree.
 | ← →, `h` `l` | collapse and expand; ← on a collapsed node selects its parent |
 | Enter, Ctrl+G | type into the terminal of the node; Enter expands or collapses a node without a terminal |
 | `o`, Space | the [operations](gui.md#operations) that are allowed on the node now |
+| `/` | [search](#the-search-and-the-lists) the nodes |
+| `v` | the lists by status |
+| `!`, `x` | the list of the paused nodes, of the failed nodes; once more: back to the tree |
+| Esc | back to the whole tree from a search or a list |
 | PgUp, PgDn | scroll the terminal (while you are in the terminal: Shift+PgUp, Shift+PgDn) |
 | `z` | show one thing at a time, the tree or the terminal; windows narrower than 60 columns always work like this |
-| `?`, F1 | the list of the keys |
+| `?`, F1 | the list of the keys (↑ ↓ scroll it) |
 | `q`, Ctrl+C | quit |
 
 If the programs in your terminals need Ctrl+G, choose another key, e.g. `--focus-key f12`.
@@ -50,8 +54,26 @@ The mark before a node is its status: `·` Waiting, `*` Frozen, `●` Running, `
 Paused. The right end of the status line counts the failed and the paused nodes. A node that has no terminal (a `seq`, a
 `par`, or a node that was not started) shows its properties in the place of it.
 
-A text is pasted without its control characters. A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` on the local runner, whatever terminal
+Pasting text with line breaks asks for confirmation first, with a preview: pasted into a shell, it can run commands. `y`
+pastes it, Enter does not, so that an Enter right after pasting does not confirm it. The control characters of a pasted
+text are dropped.
+
+A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` on the local runner, whatever terminal
 `runtree-tui` runs in.
+
+## The search and the lists
+
+`/` searches the nodes while you type, with the words of the [search of the GUI](gui.md#the-tree): `upgrade web -web3`
+finds the nodes that have "upgrade" and "web" but not "web3", in their titles, command lines, ids and so on. The tree
+shows the nodes found with their parents, which are faded. Enter keeps the result and gives the keys back to the tree,
+Esc clears the search.
+
+`v` lists the nodes in a status (or the blocked ones), with their numbers; the search works in the lists too. The rows
+show the parent of each node (`upgrade  in web01`), and `v`, then `o` adds the seq and par nodes to the lists.
+
+A node that leaves the list stays selected, e.g. when you run a failed node again: you still see its terminal, and ↓
+selects the next one in the list. Esc goes back to the whole tree, at the selected node; so does Enter on a node that has
+no terminal.
 
 ## Operations
 
@@ -77,14 +99,14 @@ With `--exit-on-finish` it exits 10 seconds after the root node is finished, unl
 tells how the tree ended, like the one of the [GUI](gui.md#closing-runtree).
 
 The messages of the log would be written over the screen, so they are printed when it exits: only the errors, or with
-`-v` all the events of the tree (the last 64 kB). To keep all of them, redirect stderr: `runtree-tui -v deploy.rt.yaml 2>runtree.log`.
+`-v` all the events of the tree (the last 64 kB). To keep all of them, redirect stderr: `runtree-tui -v deploy.rt.yaml
+2>runtree.log`.
 
 ## What is missing
 
-- The search, the lists by status, and the log, variable and environment tabs of the GUI; the properties of a node that
+- The log, description, variable and environment tabs of the GUI; the properties of a node that
   has a terminal.
 - The mouse. The selection of text is the one of the terminal that you use.
-- The question of the GUI before it pastes several lines: here they are pasted at once, so a shell may run them.
 - A few rare sequences in the terminals: the insert mode (`ESC [ 4 h`) and the second character set (SO and SI). When the
   window gets narrower, the long lines that are already there are cut, not wrapped.
 - **Windows is experimental.** Ctrl+Space cannot be typed (the input library reports every press of Shift, Ctrl and

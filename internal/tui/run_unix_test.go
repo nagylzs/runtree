@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"bytes"
 	"io"
 	"strings"
 	"testing"
@@ -19,6 +20,14 @@ type outer struct{ input *io.PipeWriter }
 
 func (o outer) Type(b []byte) error   { _, err := o.input.Write(b); return err }
 func (o outer) Resize(int, int) error { return nil }
+
+// ttyWriter writes to a terminal as a tty does: LF becomes CR LF. Bubble Tea expects it when its input is not a tty.
+type ttyWriter struct{ term *vterm.Terminal }
+
+func (w ttyWriter) Write(p []byte) (int, error) {
+	_, _ = w.term.Write(bytes.ReplaceAll(p, []byte("\n"), []byte("\r\n")))
+	return len(p), nil
+}
 
 var ranInTerminal bool
 
@@ -44,7 +53,7 @@ tree:
 	defer term.Close()
 	input, w := io.Pipe()
 	term.Attach(outer{w})
-	p := tea.NewProgram(m, tea.WithInput(input), tea.WithOutput(term), tea.WithWindowSize(100, 12),
+	p := tea.NewProgram(m, tea.WithInput(input), tea.WithOutput(ttyWriter{term}), tea.WithWindowSize(100, 12),
 		tea.WithoutSignalHandler(), tea.WithEnvironment([]string{"TERM=xterm-256color"}))
 	done := make(chan error, 1)
 	go func() { _, err := p.Run(); done <- err }()

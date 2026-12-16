@@ -57,12 +57,15 @@ func (m *model) View() tea.View {
 // treeView returns h rows of the tree, of width w
 func (m *model) treeView(w, h int) []string {
 	lines := m.visibleLines()
-	rows := make([]string, h)
-	for i := range rows {
-		if j := m.top + i; j < len(lines) {
-			rows[i] = m.treeRow(lines[j], w)
+	rows := make([]string, 0, h)
+	if m.hasNavHeader() {
+		rows = append(rows, m.navHeader(lines, w))
+	}
+	for i := m.nav.top; len(rows) < h; i++ {
+		if i < len(lines) {
+			rows = append(rows, m.treeRow(lines[i], w))
 		} else {
-			rows[i] = strings.Repeat(" ", w)
+			rows = append(rows, strings.Repeat(" ", w))
 		}
 	}
 	return rows
@@ -71,7 +74,9 @@ func (m *model) treeView(w, h int) []string {
 func (m *model) treeRow(l treeLine, w int) string {
 	r := nodeview.NewRow(l.node)
 	arrow := "  "
-	if r.HasChild && r.Expanded {
+	if !m.nav.wholeTree() {
+		arrow = "" // nothing is expanded or collapsed there
+	} else if r.HasChild && r.Expanded {
 		arrow = "▾ "
 	} else if r.HasChild {
 		arrow = "▸ "
@@ -89,14 +94,21 @@ func (m *model) treeRow(l treeLine, w int) string {
 			right = st.Render(status) + strings.TrimPrefix(right, status)
 		}
 	}
+	parent := ""
+	if m.nav.mode != nodeview.NavModeTree && l.node.Parent != nil { // the titles may be the same, e.g. on every host
+		parent = "  in " + oneLine(l.node.Parent.DisplayLabel())
+	}
 	if l.node == m.sel {
-		row := split(indent+mark+title, right, w)
+		row := split(indent+mark+title+parent, right, w)
 		if m.inTerm || m.dialog != nil {
 			return styleOther.Render(row)
 		}
 		return styleSelected.Render(row)
 	}
-	return split(indent+st.Render(mark)+title, right, w)
+	if l.faded {
+		return split(indent+styleDim.Render(mark+title), styleDim.Render(r.Elapsed), w)
+	}
+	return split(indent+st.Render(mark)+title+styleDim.Render(parent), right, w)
 }
 
 // nodeRows returns h rows of width w about the selected node: its title and status, and its terminal, or the dialog. The
@@ -177,16 +189,24 @@ func (m *model) footer(w int) string {
 	case message != "":
 		left = styleMessage.Render(message)
 	case m.dialog != nil:
+	case m.nav.searching:
+		left = "/" + m.nav.search + "█  " + styleDim.Render("Enter keep   Esc clear")
+		if !m.nav.query.Empty() {
+			left = "/" + m.nav.search + "█  " + nodeview.FoundText(found(m.visibleLines()))
+		}
 	case m.inTerm:
 		left = styleSelected.Render(" TERMINAL ") + " " + focus + " back to the tree"
 		if term := m.terms.get(m.sel); term != nil && term.Closed() {
 			left += "   (the process has exited)"
 		}
 	default:
-		left = "Enter terminal   o operations   ? keys   q quit"
+		left = "Enter terminal   o operations   / search   v lists   ? keys   q quit"
+		if !m.nav.wholeTree() {
+			left = "Esc back to the tree   Enter terminal   o operations   ? keys   q quit"
+		}
 	}
 
-	counts := nodeview.NavModeCounts(m.tree.Nodes, true)
+	counts := nodeview.NavModeCounts(m.tree.Nodes, m.nav.onlyRun)
 	var attention []string
 	for _, mode := range nodeview.AttentionModes {
 		if n := counts[mode]; n > 0 {

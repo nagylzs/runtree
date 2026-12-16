@@ -1,6 +1,8 @@
 package nodeview
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -120,6 +122,51 @@ func TestFoundText(t *testing.T) {
 	for n, want := range map[int]string{0: "Not found", 1: "1 node found", 12: "12 nodes found"} {
 		if got := FoundText(n); got != want {
 			t.Errorf("FoundText(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+// "file 4" does not find "file 2" because its generated id is n4, but a generated id can be searched as a whole, and an
+// id of the tree file in parts too
+func TestSearchIds(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "ids.rt.yaml")
+	if err := os.WriteFile(file, []byte(`
+tree:
+  title: Download
+  par:
+    - {title: file 1, args: ["true"]}
+    - {title: file 2, args: ["true"]}
+    - {title: file 3, args: ["true"]}
+    - {title: file 4, args: ["true"]}
+    - {title: other, id: web4-check, args: ["true"]}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sources := rt.NewSources()
+	_, file, err := rt.AddTree(file, sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := rt.LoadTree(sources, file, "tree", 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for query, want := range map[string][]string{
+		"file 4":   {"file 4"},
+		"4":        {"file 4", "other"},
+		"n4":       {"file 3"},
+		"N4":       {"file 3"},
+		"file -n4": {"file 1", "file 2", "file 4"},
+		"web4":     {"other"},
+	} {
+		var got []string
+		for _, n := range tree.Nodes {
+			if ParseQuery(query).Matches(SearchText(n)) {
+				got = append(got, n.DisplayLabel())
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%q found %q, want %q", query, got, want)
 		}
 	}
 }

@@ -29,7 +29,8 @@ In a list, the location button of a node shows it in the tree: it switches to th
 node, selects it, and scrolls to it.
 
 The search field below the view button finds nodes by words: in their title, id, command line, working directory,
-runner, environment variables (`NAME=value`), description, resources and locks. A node must have every word, and none
+runner, environment variables (`NAME=value`), description, resources and locks (a generated id, like `n12`, is found
+only when the whole id is typed). A node must have every word, and none
 of the words with a minus: `upgrade web -web3` finds the nodes with "upgrade" and "web" but without "web3". `"pg
 clone"` is a phrase (with a `+` or `-` before it too), `+-v` a word that starts with a minus; the case does not matter.
 The Tree view shows the nodes found where they are: with their parents, which are faded. A list (e.g. Failed) shows the

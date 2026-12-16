@@ -146,7 +146,8 @@ func TestCleanPaste(t *testing.T) {
 		{"CR LF on Windows", "a\n\x00\nb\n\x00\n\n\x00\nc\n\x00\n", "a\rb\r\rc\r"},
 		{"control characters", "\x1b[31ma\tb\x7f\x03\u009b", "[31ma\tb"},
 	} {
-		expect(t, c.name, cleanPaste(c.text), c.want)
+		expect(t, c.name, CleanPaste(c.text), c.want)
+		expect(t, c.name+" twice", CleanPaste(c.want), c.want)
 	}
 }
 

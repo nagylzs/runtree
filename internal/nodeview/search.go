@@ -60,15 +60,25 @@ func (q Query) Empty() bool {
 	return len(q.include) == 0 && len(q.exclude) == 0
 }
 
+// Text is what the search looks in for a node, see SearchText
+type Text struct {
+	text        string // in lower case
+	generatedId string // only the whole id matches: "file 4" should not find "file 2" because its id is n4
+}
+
+func (t Text) has(word string) bool {
+	return strings.Contains(t.text, word) || word == t.generatedId
+}
+
 // Matches tells if a search text (see SearchText) has all the words of the query, and none of the excluded ones
-func (q Query) Matches(text string) bool {
+func (q Query) Matches(text Text) bool {
 	for _, w := range q.include {
-		if !strings.Contains(text, w) {
+		if !text.has(w) {
 			return false
 		}
 	}
 	for _, w := range q.exclude {
-		if strings.Contains(text, w) {
+		if text.has(w) {
 			return false
 		}
 	}
@@ -78,10 +88,16 @@ func (q Query) Matches(text string) bool {
 // SearchText is what the search looks in for a node, in lower case: its title (or command line, as its row shows
 // it), id, command line, working directory, runner, environment variables (NAME=value), description, the resources
 // that it provides and requires, and its locks. The fields are on separate lines, so a phrase does not match across
-// them. It must be called with the tree locked; it does not change after the tree is loaded.
-func SearchText(n *rt.Node) string {
+// them. A generated id (n12) is found only by the whole id. It must be called with the tree locked; it does not change after the tree is loaded.
+func SearchText(n *rt.Node) Text {
 	c := n.Calculated
-	fields := []string{n.DisplayLabel(), n.Id, strings.Join(c.Args, " "), c.CWD, c.Runner, c.Description}
+	var t Text
+	fields := []string{n.DisplayLabel(), strings.Join(c.Args, " "), c.CWD, c.Runner, c.Description}
+	if n.HasGeneratedId() {
+		t.generatedId = strings.ToLower(n.Id)
+	} else {
+		fields = append(fields, n.Id)
+	}
 	for _, name := range slices.Sorted(maps.Keys(c.Envs)) {
 		fields = append(fields, name+"="+c.Envs[name])
 	}
@@ -90,7 +106,8 @@ func SearchText(n *rt.Node) string {
 			fields = append(fields, s.List()...)
 		}
 	}
-	return strings.ToLower(strings.Join(fields, "\n"))
+	t.text = strings.ToLower(strings.Join(fields, "\n"))
+	return t
 }
 
 // SearchTree returns the nodes that the tree view shows for a search: the nodes that match (true), and their parents

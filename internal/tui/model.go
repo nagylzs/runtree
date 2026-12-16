@@ -50,7 +50,7 @@ type model struct {
 	started bool // the tree runs, the size of the terminals is known
 
 	sel    *rt.Node
-	top    int // the first row of the tree on the screen
+	nav    navigator
 	inTerm bool
 	zoom   bool // one thing at a time, see minSplitWidth
 	dialog dialog
@@ -68,6 +68,7 @@ type model struct {
 
 func newModel(tree *rt.Tree, focusKey string, exitOnFinish bool) *model {
 	m := &model{tree: tree, focusKey: focusKey, exitOnFinish: exitOnFinish, exitIn: -1, sel: tree.Root,
+		nav:     newNavigator(tree),
 		changed: make(chan struct{}, 1)}
 	m.terms = newTerminals(m.wake, m.show)
 	return m
@@ -136,10 +137,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		cmd = m.key(msg)
 	case tea.PasteMsg:
-		if term := m.terms.get(m.sel); m.inTerm && m.dialog == nil && term != nil {
-			term.ScrollToEnd()
-			term.Paste(msg.Content)
-		}
+		m.paste(msg.Content)
 	}
 	m.keepSelectionVisible()
 	m.terms.shown.Store(m.terms.get(m.sel))
@@ -164,11 +162,16 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return cmd
 	}
 	if k == m.focusKey {
+		m.nav.searching = false
 		m.focusTerminal(!m.inTerm)
 		return nil
 	}
 	if m.inTerm {
 		m.terminalKey(msg, k)
+		return nil
+	}
+	if m.nav.searching {
+		m.searchKey(msg, k)
 		return nil
 	}
 	return m.treeKey(k)
@@ -188,6 +191,30 @@ func (m *model) terminalKey(msg tea.KeyPressMsg, k string) {
 	}
 	term.ScrollToEnd()
 	term.SendKey(vterm.Key(msg))
+}
+
+// paste pastes a text into the terminal, or into the search. Text with line breaks must be confirmed: pasted into a
+// shell, it can run commands.
+func (m *model) paste(text string) {
+	text = vterm.CleanPaste(text)
+	if m.dialog != nil || text == "" {
+		return
+	}
+	if m.nav.searching {
+		line, _, _ := strings.Cut(text, "\r")
+		m.setView(m.nav.mode, m.nav.search+oneLine(line))
+		return
+	}
+	term := m.terms.get(m.sel)
+	if !m.inTerm || term == nil || term.Closed() {
+		return
+	}
+	if strings.Contains(text, "\r") {
+		m.dialog = &pasteDialog{term: term, text: text}
+		return
+	}
+	term.ScrollToEnd()
+	term.Paste(text)
 }
 
 // scroll scrolls the terminal of the selected node by half a page
@@ -217,14 +244,28 @@ func (m *model) treeKey(k string) tea.Cmd {
 	case "end", "G":
 		m.move(len(m.tree.Nodes))
 	case "left", "h":
-		if !m.expand(false) && m.sel.Parent != nil {
+		if m.nav.wholeTree() && !m.expand(false) && m.sel.Parent != nil {
 			m.sel = m.sel.Parent
 		}
 	case "right", "l":
-		m.expand(true)
+		if m.nav.wholeTree() {
+			m.expand(true)
+		}
+	case "/":
+		m.nav.searching = true
+	case "esc":
+		m.leaveView()
+	case "v":
+		m.dialog = m.newViewMenu()
+	case "x":
+		m.toggleList(nodeview.NavModeFailed)
+	case "!":
+		m.toggleList(nodeview.NavModePaused)
 	case "enter":
 		if m.terms.get(m.sel) != nil {
 			m.focusTerminal(true)
+		} else if !m.nav.wholeTree() { // show where it is
+			m.setView(nodeview.NavModeTree, "")
 		} else if !m.expand(true) {
 			m.expand(false)
 		}
@@ -240,7 +281,7 @@ func (m *model) treeKey(k string) tea.Cmd {
 		m.zoom = !m.zoom
 		m.resizeTerminals()
 	case "?", "f1":
-		m.dialog = helpDialog{}
+		m.dialog = &helpDialog{}
 	case "q", "ctrl+c":
 		return m.quit()
 	}
@@ -266,58 +307,14 @@ func (m *model) expand(on bool) bool {
 	return true
 }
 
-// treeLine is a visible node of the tree
-type treeLine struct {
-	node  *rt.Node
-	depth int
-}
-
-// visibleLines returns the nodes whose parents are expanded. It must be called with the tree locked.
-func (m *model) visibleLines() []treeLine {
-	var lines []treeLine
-	var walk func(n *rt.Node, depth int)
-	walk = func(n *rt.Node, depth int) {
-		lines = append(lines, treeLine{n, depth})
-		if n.Expanded {
-			for _, c := range n.Nodes {
-				walk(c, depth+1)
-			}
-		}
+// treeRows is the number of the rows for the nodes in the tree pane
+func (m *model) treeRows() int {
+	rows := m.h - footerRows
+	if m.hasNavHeader() {
+		rows--
 	}
-	walk(m.tree.Root, 0)
-	return lines
+	return max(rows, 1)
 }
-
-// move moves the selection by a number of rows
-func (m *model) move(rows int) {
-	m.tree.RLock("tui move")
-	defer m.tree.RUnlock()
-	lines := m.visibleLines()
-	i := slices.IndexFunc(lines, func(l treeLine) bool { return l.node == m.sel })
-	m.sel = lines[max(min(i+rows, len(lines)-1), 0)].node
-}
-
-// keepSelectionVisible selects the collapsed parent when the selected node disappears (a node may be collapsed when it
-// finishes), and scrolls the tree to the selected node. While the user types into the terminal, the node stays.
-func (m *model) keepSelectionVisible() {
-	m.tree.RLock("tui selection")
-	defer m.tree.RUnlock()
-	if !m.inTerm {
-		for n := m.sel.Parent; n != nil; n = n.Parent {
-			if !n.Expanded {
-				m.sel = n
-			}
-		}
-	}
-	lines := m.visibleLines()
-	rows := m.treeRows()
-	if i := slices.IndexFunc(lines, func(l treeLine) bool { return l.node == m.sel }); i >= 0 {
-		m.top = max(min(m.top, i), i-rows+1)
-	}
-	m.top = max(min(m.top, len(lines)-rows), 0)
-}
-
-func (m *model) treeRows() int { return max(m.h-footerRows, 1) }
 
 // split tells if the tree and the terminal are next to each other
 func (m *model) split() bool { return !m.zoom && m.w >= minSplitWidth }

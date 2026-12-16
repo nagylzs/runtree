@@ -272,8 +272,11 @@ for the gaps below.
 1. Done: `internal/nodeview`, the logic of the GUI that the TUI needs too.
 2. Done: the first version, `runtree-tui` (docs/tui.md, `internal/tui`, `internal/vterm`): the tree, the terminal, the
    operations, a key that moves the focus between them, quitting with a confirmation.
-3. Next: the search, the lists, the properties and the log, the mouse. Test it on macOS and in a Windows Terminal window,
-   and add it to the Homebrew formula.
+3. Done: the search, the lists by status, the question before pasting several lines (tested only on Linux; the program
+   before them on macOS and Windows 11 too). To test on Windows: pasting several lines into cmd and PowerShell gives one
+   Enter for each line break (CR LF gave two), and the line printed after quitting.
+4. Next: the log, the properties of a node with a terminal, the mouse. Try it in a Windows Terminal window, and add it to
+   the Homebrew formula.
 
 What the prototype found:
 

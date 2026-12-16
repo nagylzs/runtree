@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -172,7 +174,7 @@ func TestWindowSizes(t *testing.T) {
 	m := newTestModel(t, testTree, 100, 12)
 	dialogs := map[string]func() dialog{
 		"none": func() dialog { return nil },
-		"help": func() dialog { return helpDialog{} },
+		"help": func() dialog { return &helpDialog{} },
 		"quit": func() dialog { return newQuitDialog() },
 		"ops":  func() dialog { return newOpMenu(node(t, m, "gate")) },
 		"signals": func() dialog {
@@ -485,5 +487,228 @@ func TestSummary(t *testing.T) {
 	}
 	if got, want := summary(m.tree), "Deploy: "+rt.StatusName(root.Status); got != want {
 		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+const listTree = `
+tree:
+  title: Upgrade
+  par:
+    - title: alpha
+      seq:
+        - {id: a1, title: backup, args: ["true"]}
+        - {id: a2, title: upgrade, args: ["apt", "upgrade"]}
+    - title: beta
+      seq:
+        - {id: b1, title: backup, args: ["true"]}
+        - {id: b2, title: upgrade, args: ["apt", "upgrade"], status: frozen}
+    - {id: last, title: Check, args: ["true"]}
+`
+
+func TestLists(t *testing.T) {
+	m := newTestModel(t, listTree, 100, 14)
+	press(t, m, "v", "w") // Waiting
+	want := "Waiting                         (4)\n· backup  in alpha\n· upgrade  in alpha\n· backup  in beta\n· Check  in Upgrade"
+	if got := treeRows(t, m); got != want {
+		t.Errorf("the waiting nodes:\n%s\nwant\n%s", got, want)
+	}
+	if m.sel.Id != "a1" {
+		t.Errorf("%s is selected, not the first one", m.sel.Id)
+	}
+	press(t, m, "down", "down")
+	if m.sel.Id != "b1" {
+		t.Errorf("%s is selected", m.sel.Id)
+	}
+
+	// the node leaves the list: it stays selected, and the next one is in its row
+	m.startOp(m.sel, rt.OpSkip, false)
+	m.Update(changedMsg{})
+	if m.sel.Id != "b1" || strings.Contains(treeRows(t, m), "in beta") {
+		t.Errorf("%s is selected in\n%s", m.sel.Id, treeRows(t, m))
+	}
+	press(t, m, "down")
+	if m.sel.Id != "last" {
+		t.Errorf("after down: %s", m.sel.Id)
+	}
+
+	// back to the tree, at the same node
+	press(t, m, "up", "up", "esc")
+	if !m.nav.wholeTree() || m.sel.Id != "a1" || !strings.Contains(treeRows(t, m), "  ▾ · alpha") {
+		t.Errorf("%s is selected in the tree\n%s", m.sel.Id, treeRows(t, m))
+	}
+
+	// an empty list
+	press(t, m, "!")
+	if got := treeRows(t, m); !strings.HasPrefix(got, "Paused") || !strings.HasSuffix(got, "(0)") {
+		t.Errorf("the paused nodes:\n%s", got)
+	}
+	press(t, m, "down", "up", "end", "home")
+	if m.sel.Id != "a1" {
+		t.Errorf("%s is selected from an empty list", m.sel.Id)
+	}
+	press(t, m, "!")
+	if !m.nav.wholeTree() {
+		t.Error("! did not go back to the tree")
+	}
+
+	// the lists with seq and par nodes too
+	press(t, m, "v", "o", "w")
+	if got := treeRows(t, m); m.nav.onlyRun || !strings.Contains(got, "alpha  in Upgrade") {
+		t.Errorf("onlyRun is %v:\n%s", m.nav.onlyRun, got)
+	}
+}
+
+func TestSearch(t *testing.T) {
+	m := newTestModel(t, listTree, 100, 14)
+	press(t, m, "/")
+	for _, r := range "upgrade -alpha -q" { // q is not a command here
+		press(t, m, string(r))
+	}
+	if m.stopping || m.dialog != nil || m.nav.search != "upgrade -alpha -q" {
+		t.Fatalf("the search is %q", m.nav.search)
+	}
+	press(t, m, "backspace", "backspace")
+	if got := treeRows(t, m); !strings.Contains(got, "upgrade") || strings.Contains(got, "backup") ||
+		strings.Contains(got, "▸") {
+		t.Errorf("found:\n%s", got)
+	}
+	if last := screen(t, m)[13]; !strings.HasPrefix(last, "/upgrade -alpha █") || !strings.Contains(last, "nodes found") {
+		t.Errorf("status line: %q", last)
+	}
+	press(t, m, "enter", "end")
+	if m.nav.searching || m.sel.Id != "b2" {
+		t.Errorf("searching %v, %s is selected", m.nav.searching, m.sel.Id)
+	}
+	press(t, m, "esc")
+	if got := treeRows(t, m); !m.nav.wholeTree() || m.sel.Id != "b2" || !strings.Contains(got, "* upgrade") {
+		t.Errorf("after Esc, %s is selected:\n%s", m.sel.Id, got)
+	}
+
+	// in a list
+	press(t, m, "v", "w", "/")
+	for _, r := range "upgrade" {
+		press(t, m, string(r))
+	}
+	if got := treeRows(t, m); !strings.Contains(got, "upgrade  in alpha") || strings.Contains(got, "backup") ||
+		!strings.Contains(got, "(1)") && !strings.Contains(got, "(2)") {
+		t.Errorf("found in the list:\n%s", got)
+	}
+	m.Update(tea.PasteMsg{Content: " nothing like this\nline 2"})
+	if m.nav.search != "upgrade nothing like this" || !strings.Contains(screen(t, m)[13], "Not found") {
+		t.Errorf("after pasting %q: %q", m.nav.search, screen(t, m)[13])
+	}
+	m.Update(tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl})
+	if m.nav.search != "upgrade nothing like " {
+		t.Errorf("after Ctrl+W: %q", m.nav.search)
+	}
+	press(t, m, "esc") // only the search
+	if m.nav.mode == 0 || m.nav.search != "" || m.nav.searching {
+		t.Error("Esc left the list too")
+	}
+}
+
+// The parents of the nodes that the search found are shown, but they are not found
+func TestSearchParents(t *testing.T) {
+	m := newTestModel(t, listTree, 100, 14)
+	press(t, m, "/", "c", "h", "e", "c", "k")
+	m.tree.RLock("test")
+	lines := m.visibleLines()
+	m.tree.RUnlock()
+	if len(lines) != 2 || !lines[0].faded || lines[1].faded || found(lines) != 1 || m.sel.Id != "last" {
+		t.Errorf("%+v, %s is selected", lines, m.sel.Id)
+	}
+	if v := m.View().Content; !strings.Contains(v, styleDim.Render("● Upgrade")) &&
+		!strings.Contains(v, styleDim.Render("· Upgrade")) {
+		t.Errorf("the parent is not gray: %q", v)
+	}
+	press(t, m, "up", "enter") // keep the search, on the parent
+	press(t, m, "enter")       // shows a node without a terminal in the whole tree
+	if !m.nav.wholeTree() {
+		t.Error("the search is still there")
+	}
+}
+
+// Text with line breaks is pasted after a confirmation, and Enter is not one
+func TestPaste(t *testing.T) {
+	m := newTestModel(t, testTree, 100, 12)
+	db := node(t, m, "db")
+	typed := &typedInput{}
+	addTerminal(m, db, "$ ").Attach(typed)
+	m.Update(tea.PasteMsg{Content: "in the tree"})
+	press(t, m, "down", "enter")
+	m.Update(tea.PasteMsg{Content: "one line"})
+	if m.dialog != nil {
+		t.Error("it asks for one line")
+	}
+	typed.wait(t, "one line")
+
+	text := "echo \x1b[201~1\r\n\tsecond\n" + strings.Repeat("more\n", 30)
+	m.Update(tea.PasteMsg{Content: text})
+	got := strings.Join(screen(t, m), "\n")
+	if !strings.Contains(got, "32 line(s)") || !strings.Contains(got, "  echo [201~1") || !strings.Contains(got, "more lines") {
+		t.Errorf("the dialog:\n%s", got)
+	}
+	m.Update(tea.PasteMsg{Content: "another"})
+	press(t, m, "enter", "q")
+	if _, ok := m.dialog.(*pasteDialog); !ok {
+		t.Fatal("the dialog is closed")
+	}
+	press(t, m, "esc")
+	if m.dialog != nil || !m.inTerm {
+		t.Error("Esc did not go back to the terminal")
+	}
+	m.Update(tea.PasteMsg{Content: "a\nb\n"})
+	press(t, m, "y")
+	if m.dialog != nil {
+		t.Error("the dialog is open")
+	}
+	typed.wait(t, "one linea\rb\r")
+
+	_ = m.terms.get(db).Close()
+	if m.Update(tea.PasteMsg{Content: "a\nb\n"}); m.dialog != nil {
+		t.Error("it asks after the process has exited")
+	}
+}
+
+// typedInput is a process that records its input
+type typedInput struct {
+	lock sync.Mutex
+	text string
+}
+
+func (p *typedInput) Type(b []byte) error {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	p.text += string(b)
+	return nil
+}
+
+func (p *typedInput) Resize(int, int) error { return nil }
+
+func (p *typedInput) wait(t *testing.T, want string) {
+	t.Helper()
+	got := ""
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		p.lock.Lock()
+		got = p.text
+		p.lock.Unlock()
+		if got == want {
+			return
+		}
+	}
+	t.Errorf("the input is %q, want %q", got, want)
+}
+
+func TestHelp(t *testing.T) {
+	m := newTestModel(t, testTree, 100, 10)
+	press(t, m, "?")
+	first := strings.Join(screen(t, m), "\n")
+	press(t, m, "down", "down")
+	if got := strings.Join(screen(t, m), "\n"); got == first || m.dialog == nil {
+		t.Error("the help does not scroll")
+	}
+	press(t, m, "esc")
+	if m.dialog != nil {
+		t.Error("the help is open")
 	}
 }

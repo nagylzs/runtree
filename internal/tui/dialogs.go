@@ -12,6 +12,7 @@ import (
 	"github.com/nagylzs/runtree/internal/nodeview"
 	"github.com/nagylzs/runtree/internal/rt"
 	"github.com/nagylzs/runtree/internal/signal"
+	"github.com/nagylzs/runtree/internal/vterm"
 )
 
 // dialog is shown in the place of the terminal, it gets all the keys until it is closed
@@ -33,7 +34,7 @@ type menuItem struct {
 	key     string // it chooses the item at once
 	label   string
 	detail  string
-	checked *bool // a checkbox: it is toggled, and the menu stays open
+	checked *bool // a checkbox: it is toggled, and the menu stays open (or run returns another one)
 	run     func(m *model) dialog
 }
 
@@ -66,6 +67,9 @@ func (d *menu) choose(m *model, i int) dialog {
 	it := d.items[i]
 	if it.checked != nil {
 		*it.checked = !*it.checked
+		if it.run != nil {
+			return it.run(m)
+		}
 		return d
 	}
 	if it.run == nil {
@@ -281,23 +285,70 @@ func (d *quitDialog) view(m *model, w, _ int) []string {
 	return append(rows, input, "", styleDim.Render("Enter quit   Esc stay"))
 }
 
-// helpDialog lists the keys
-type helpDialog struct{}
+// pasteDialog shows a text with line breaks before it is pasted into a terminal. Enter does not paste it, because the
+// user may press it right after pasting.
+type pasteDialog struct {
+	term *vterm.Terminal
+	text string // see vterm.CleanPaste
+}
 
-func (helpDialog) key(*model, string) (dialog, tea.Cmd) { return nil, nil }
+func (d *pasteDialog) key(_ *model, k string) (dialog, tea.Cmd) {
+	switch k {
+	case "y":
+		d.term.ScrollToEnd()
+		d.term.Paste(d.text)
+		return nil, nil
+	case "esc", "n", "ctrl+c":
+		return nil, nil
+	}
+	return d, nil
+}
 
-func (helpDialog) view(m *model, w, _ int) []string {
+func (d *pasteDialog) view(_ *model, w, h int) []string {
+	lines := strings.Split(strings.TrimSuffix(d.text, "\r"), "\r")
+	rows := append([]string{styleTitle.Render("Confirm paste"), ""}, wrap(fmt.Sprintf("The text to paste has %d line(s). "+
+		"Pasting it into a shell can run commands, immediately or when the running command finishes.", len(lines)), w)...)
+	rows = append(rows, "")
+	room := max(h-len(rows)-2, 1) // for the text
+	for i, line := range lines {
+		if i == room-1 && len(lines) > room {
+			rows = append(rows, styleDim.Render(fmt.Sprintf("... and %d more lines", len(lines)-i)))
+			break
+		}
+		rows = append(rows, "  "+ansi.Truncate(strings.ReplaceAll(line, "\t", "    "), max(w-2, 1), "…"))
+	}
+	return append(rows, "", styleDim.Render("y paste   Esc cancel"))
+}
+
+// helpDialog lists the keys, it can be scrolled in a small window
+type helpDialog struct{ top int }
+
+func (d *helpDialog) key(_ *model, k string) (dialog, tea.Cmd) {
+	switch k {
+	case "up", "k", "pgup":
+		d.top--
+	case "down", "j", "pgdown":
+		d.top++
+	default:
+		return nil, nil
+	}
+	return d, nil
+}
+
+func (d *helpDialog) view(m *model, w, h int) []string {
 	focus := keyLabel(m.focusKey)
-	rows := []string{styleTitle.Render("Keys"), ""}
+	var rows []string
 	for _, k := range [][2]string{
-		{"↑ ↓  j k", "select a node"},
-		{"Home End", "the first and the last node"},
-		{"Ctrl+B Ctrl+F", "a page up and down"},
+		{"↑ ↓  j k", "select a node (Home, End, Ctrl+B, Ctrl+F: faster)"},
 		{"← →  h l", "collapse and expand"},
 		{"Enter  " + focus, "type into the terminal of the node"},
-		{focus, "leave the terminal (all the other keys go to the process)"},
+		{focus, "leave the terminal (the other keys go to the process)"},
 		{"o  Space", "the operations of the node"},
-		{"PgUp PgDn", "scroll the terminal (Shift+PgUp, Shift+PgDn while typing into it)"},
+		{"/", "search the nodes: word -word \"two words\""},
+		{"!  x", "list the paused, the failed nodes"},
+		{"v", "all the lists"},
+		{"Esc", "back to the whole tree"},
+		{"PgUp PgDn", "scroll the terminal (with Shift while typing into it)"},
 		{"z", "show one thing at a time: the tree, or the terminal"},
 		{"q  Ctrl+C", "quit"},
 	} {
@@ -308,7 +359,14 @@ func (helpDialog) view(m *model, w, _ int) []string {
 		marks = append(marks, statusStyle(st).Render(statusMarks[st]+" "+rt.StatusName(st)))
 	}
 	rows = append(append(rows, ""), wrap(strings.Join(marks, "  "), w)...)
-	return append(rows, "", styleDim.Render("Press a key to close this"))
+	room := max(h-3, 1)
+	d.top = max(min(d.top, len(rows)-room), 0)
+	hint := "Press a key to close this"
+	if len(rows) > room {
+		hint = "↑↓ scroll   Esc close"
+		rows = rows[d.top : d.top+room]
+	}
+	return append(append([]string{styleTitle.Render("Keys")}, rows...), "", styleDim.Render(hint))
 }
 
 // named returns the rows of a text after its name, in two columns
