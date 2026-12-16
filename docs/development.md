@@ -16,9 +16,9 @@ of a release):
 2. cross-builds `rtrunner` for the platforms of the [managed ssh runners](runners.md#managed-rtrunner) (linux amd64,
    arm64, arm with GOARM=6, darwin amd64, arm64) into `dist/rtrunners/`, and gzips them into
    `internal/rtrunners/bin/` (ignored by git);
-3. builds `rtrunner`, `runtree`, `runtree-headless` and `runtree-lsp` into `dist/<os>/<arch>/`, with the version, the
-   commit and the build time in them (`--version`), and `*_debug` variants with debug information. `runtree` and
-   `runtree-headless` are built with `-tags rtrunners`, so they embed the binaries of step 2. `runtree` is built only
+3. builds `rtrunner`, `runtree`, `runtree-tui`, `runtree-headless` and `runtree-lsp` into `dist/<os>/<arch>/`, with the version, the
+   commit and the build time in them (`--version`), and `*_debug` variants with debug information. `runtree`,
+   `runtree-tui` and `runtree-headless` are built with `-tags rtrunners`, so they embed the binaries of step 2. `runtree` is built only
    when `pkg-config` finds GTK 4 and VTE (`gtk4`, `vte-2.91-gtk4`);
 4. on Linux and macOS, cross-builds the programs without cgo for Windows too, into `dist/windows/amd64/`.
 
@@ -88,6 +88,7 @@ The Windows code is tested by hand under [wine](https://www.winehq.org/), e.g.
 | Package | What it is |
 |---------|------------|
 | `cmd/runtree` | the GUI program: options, `--show-*`, exit |
+| `cmd/runtree-tui` | the program with the text mode interface |
 | `cmd/runtree-headless` | the program without the GUI |
 | `cmd/rtrunner` | the runner daemon (`--listen`), and `--stdio` for ssh runners |
 | `cmd/runtree-lsp` | the language server |
@@ -95,8 +96,10 @@ The Windows code is tested by hand under [wine](https://www.winehq.org/), e.g.
 | `internal/runner` | the runner protocol: client, server, the local runner, ssh runners and uploads |
 | `internal/gtkui` | the GTK 4 GUI |
 | `internal/nodeview` | what a frontend shows about the nodes, without GTK: the texts of the rows and the properties, the lists, the search, the manual operations |
+| `internal/tui` | the text mode interface, with [Bubble Tea](https://charm.land/bubbletea) |
+| `internal/vterm` | the terminal emulator of `internal/tui`: a wrapper of `charm.land/cvt` |
 | `internal/headless` | `runtree-headless`: the run, its output on stdout, the events on stderr, the summary |
-| `internal/app` | what the two programs share: loading the tree, the lock file, the log database, stopping the processes |
+| `internal/app` | what these programs share: loading the tree, the lock file, the log database, stopping the processes |
 | `internal/rtrunners` | the embedded `rtrunner` binaries (`-tags rtrunners`) |
 | `internal/logdb` | the SQLite log database (`--log-db`) |
 | `internal/lockfile` | the lock file (`--lock`) |
@@ -122,8 +125,9 @@ connects to the runner in the background (`run.go`). The whole tree is guarded b
 A runner connection runs exactly one command. After a version handshake (`runner.Version` must match on both ends),
 the client sends the command, and the connection becomes an [smux](https://github.com/xtaci/smux) session with two
 streams: the raw pty stream, and a command stream (msgpack messages: resize, signal, process state, error). The client
-exposes the pty stream as a local Unix socket, and the GUI attaches a VTE terminal to it with `socat`. Without a
-terminal (`runtree-headless`), the client copies the output to a writer instead.
+exposes the pty stream as a local Unix socket, and the GUI attaches a VTE terminal to it with `socat`. Without it
+(`Tree.SetNoTerminal`: `runtree-headless`, `runtree-tui`), the client copies the output to a writer instead, and
+`runtree-tui` sends the input with `Client.Type`.
 
 The connection is a socket pair to an in-process server for the local runner (a loopback TCP connection on Windows),
 a TCP connection to an `rtrunner` daemon, or the standard input and output of `ssh host rtrunner --stdio` for ssh

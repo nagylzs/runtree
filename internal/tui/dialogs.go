@@ -1,0 +1,316 @@
+package tui
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/nagylzs/runtree/internal/nodeview"
+	"github.com/nagylzs/runtree/internal/rt"
+	"github.com/nagylzs/runtree/internal/signal"
+)
+
+// dialog is shown in the place of the terminal, it gets all the keys until it is closed
+type dialog interface {
+	// key handles a key. It returns the dialog that is shown after it: itself, another one, or nil.
+	key(m *model, k string) (dialog, tea.Cmd)
+	view(m *model, w, h int) []string
+}
+
+// menu is a list of choices, below an optional text
+type menu struct {
+	title string
+	text  string
+	items []menuItem
+	sel   int
+}
+
+type menuItem struct {
+	key     string // it chooses the item at once
+	label   string
+	detail  string
+	checked *bool // a checkbox: it is toggled, and the menu stays open
+	run     func(m *model) dialog
+}
+
+func (d *menu) key(m *model, k string) (dialog, tea.Cmd) {
+	switch k {
+	case "up", "shift+tab":
+		d.sel = max(d.sel-1, 0)
+		return d, nil
+	case "down", "tab":
+		d.sel = min(d.sel+1, len(d.items)-1)
+		return d, nil
+	case "home", "pgup":
+		d.sel = 0
+		return d, nil
+	case "end", "pgdown":
+		d.sel = len(d.items) - 1
+		return d, nil
+	case "esc", "q", "ctrl+c":
+		return nil, nil
+	case "enter", "space":
+		return d.choose(m, d.sel), nil
+	}
+	if i := slices.IndexFunc(d.items, func(it menuItem) bool { return it.key != "" && it.key == k }); i >= 0 {
+		return d.choose(m, i), nil
+	}
+	return d, nil
+}
+
+func (d *menu) choose(m *model, i int) dialog {
+	it := d.items[i]
+	if it.checked != nil {
+		*it.checked = !*it.checked
+		return d
+	}
+	if it.run == nil {
+		return nil
+	}
+	return it.run(m)
+}
+
+func (d *menu) view(_ *model, w, h int) []string {
+	rows := append([]string{styleTitle.Render(d.title), ""}, wrap(d.text, w)...)
+	room := max(h-len(rows)-2, 1) // for the items
+	top := max(min(d.sel-room/2, len(d.items)-room), 0)
+	for i := top; i < min(top+room, len(d.items)); i++ {
+		it := d.items[i]
+		s := "  "
+		if it.key != "" {
+			s = it.key + " "
+		}
+		if it.checked != nil {
+			if *it.checked {
+				s += "[x] "
+			} else {
+				s += "[ ] "
+			}
+		}
+		s += it.label
+		if i == d.sel {
+			s = styleSelected.Render(" " + s + " ")
+		} else {
+			s = " " + s + " "
+		}
+		if it.detail != "" {
+			s += " " + styleDim.Render(it.detail)
+		}
+		rows = append(rows, s)
+	}
+	return append(rows, "", styleDim.Render("↑↓ select   Enter choose   Esc cancel"))
+}
+
+// opKeys are the keys of the operations in the menu, the upper case ones are for all the nodes below
+var opKeys = map[rt.NodeOp]string{rt.OpRun: "r", rt.OpSignal: "s", rt.OpFreeze: "f", rt.OpThaw: "t", rt.OpSkip: "k",
+	rt.OpSuccess: "y", rt.OpFail: "n", rt.OpResetToWaiting: "w"}
+
+// newOpMenu returns the menu of the operations that are allowed on the node now, or nil when there are none
+func newOpMenu(node *rt.Node) *menu {
+	node.RLockTree("newOpMenu")
+	defer node.RUnlockTree()
+	d := &menu{title: "Operations: " + node.DisplayLabel()}
+	rerun := rt.StatusFinished(node.Status)
+	for _, recursive := range []bool{false, true} {
+		allowed := node.AllowedManualOps(true, recursive)
+		for _, op := range nodeview.ManualOps {
+			if _, ok := allowed[op]; !ok {
+				continue
+			}
+			it := menuItem{key: opKeys[op], label: nodeview.OpLabel(op, rerun)}
+			_, it.detail, _ = strings.Cut(nodeview.OpTooltip(op, rerun, recursive), ": ")
+			if recursive {
+				it.key = strings.ToUpper(it.key)
+				it.label += " all"
+			}
+			it.run = func(m *model) dialog { return m.startOp(node, op, recursive) }
+			d.items = append(d.items, it)
+		}
+	}
+	if len(d.items) == 0 {
+		return nil
+	}
+	return d
+}
+
+// startOp performs an operation, or returns the dialog that asks for its details
+func (m *model) startOp(node *rt.Node, op rt.NodeOp, recursive bool) dialog {
+	if op == rt.OpSignal {
+		return newSignalMenu(node, recursive)
+	}
+	if info := nodeview.PlanUnprovide(node, op, recursive); info != nil {
+		return newUnprovideMenu(node, op, recursive, info)
+	}
+	m.performOp(node, op, recursive, nil)
+	return nil
+}
+
+func (m *model) performOp(node *rt.Node, op rt.NodeOp, recursive bool, args *rt.OpArgs) {
+	if err := nodeview.PerformOp(node, op, recursive, args); err != nil {
+		m.show(err.Error())
+	}
+}
+
+// commonSignals are the first ones in the menu of the signals
+var commonSignals = []string{"SIGINT", "SIGTERM", "SIGKILL", "SIGHUP"}
+
+func newSignalMenu(node *rt.Node, recursive bool) dialog {
+	var names, others []string
+	for _, name := range commonSignals {
+		if _, ok := signal.Signals[name]; ok {
+			names = append(names, name)
+		}
+	}
+	for name := range signal.Signals {
+		if !slices.Contains(names, name) {
+			others = append(others, name)
+		}
+	}
+	slices.Sort(others)
+	details := map[string]string{"SIGINT": "like Ctrl+C", "SIGTERM": "asks the process to exit",
+		"SIGKILL": "the process cannot refuse it"}
+	d := &menu{title: "Send a signal to the process"}
+	if recursive {
+		d.title = "Send a signal to all the processes below"
+	}
+	for _, name := range append(names, others...) {
+		d.items = append(d.items, menuItem{label: name, detail: details[name], run: func(m *model) dialog {
+			nodeview.SendSignal(node, name, recursive, m.show)
+			return nil
+		}})
+	}
+	return d
+}
+
+// newUnprovideMenu asks which of the provided resources the operation unprovides. Cancel is selected first, so that an
+// accidental Enter does not do anything.
+func newUnprovideMenu(node *rt.Node, op rt.NodeOp, recursive bool, info *nodeview.UnprovideInfo) dialog {
+	d := &menu{title: info.Title, text: info.Question + "\n"}
+	if len(info.Running) > 0 {
+		d.text += "These nodes are running, they will not be reset: " + strings.Join(info.Running, ", ") + "\n"
+	}
+	d.text += "\nUnprovide:"
+	checked := make([]bool, len(info.Resources))
+	for i, r := range info.Resources {
+		checked[i] = true
+		d.items = append(d.items, menuItem{label: r.Name, detail: r.Details, checked: &checked[i]})
+	}
+	d.sel = len(d.items)
+	d.items = append(d.items, menuItem{label: "Cancel"}, menuItem{label: info.Button, run: func(m *model) dialog {
+		var args *rt.OpArgs // nil: all of them
+		if slices.Contains(checked, false) {
+			args = &rt.OpArgs{Unprovide: []string{}}
+			for i, r := range info.Resources {
+				if checked[i] {
+					args.Unprovide = append(args.Unprovide, r.Name)
+				}
+			}
+		}
+		// the tree may have changed since the dialog was opened, PerformOp checks everything again
+		m.performOp(node, op, recursive, args)
+		return nil
+	}})
+	return d
+}
+
+// quitDialog asks for a confirmation while there are unfinished nodes. The user must type the result of an addition, so
+// that runtree is not closed by accident (e.g. by text that was meant for a terminal).
+type quitDialog struct {
+	a, b   int
+	answer string
+}
+
+func newQuitDialog() *quitDialog {
+	return &quitDialog{a: rand.IntN(90) + 10, b: rand.IntN(90) + 10}
+}
+
+func (d *quitDialog) key(m *model, k string) (dialog, tea.Cmd) {
+	switch {
+	case k == "esc" || k == "ctrl+c":
+		return nil, nil
+	case k == "backspace":
+		d.answer = d.answer[:max(len(d.answer)-1, 0)]
+	case k == "enter":
+		if d.answer == strconv.Itoa(d.a+d.b) || len(m.unfinished()) == 0 {
+			return nil, m.stop(0)
+		}
+		d.answer = ""
+	case len(k) == 1 && k >= "0" && k <= "9" && len(d.answer) < 4:
+		d.answer += k
+	}
+	return d, nil
+}
+
+func (d *quitDialog) view(m *model, w, _ int) []string {
+	counts := m.unfinished()
+	rows := []string{styleTitle.Render("Quit runtree-tui"), ""}
+	if len(counts) == 0 {
+		return append(rows, wrap("All nodes are finished, nothing will be terminated.\n\nEnter: quit   Esc: stay", w)...)
+	}
+	text := "These run nodes are not finished successfully."
+	if counts[rt.StatusRunning] > 0 {
+		text = "These run nodes are not finished successfully, and the running processes will be terminated."
+	}
+	rows = append(rows, wrap(text, w)...)
+	for st := rt.StatusWaiting; st <= rt.StatusPaused; st++ {
+		if n := counts[st]; n > 0 {
+			rows = append(rows, fmt.Sprintf("  %4d %s", n, statusStyle(st).Render(rt.StatusName(st))))
+		}
+	}
+	rows = append(rows, "")
+	rows = append(rows, wrap(fmt.Sprintf("To quit, answer this: how much is %d + %d?", d.a, d.b), w)...)
+	return append(rows, "> "+d.answer+"█", "", styleDim.Render("Enter quit   Esc stay"))
+}
+
+// helpDialog lists the keys
+type helpDialog struct{}
+
+func (helpDialog) key(*model, string) (dialog, tea.Cmd) { return nil, nil }
+
+func (helpDialog) view(m *model, w, _ int) []string {
+	focus := keyLabel(m.focusKey)
+	rows := []string{styleTitle.Render("Keys"), ""}
+	for _, k := range [][2]string{
+		{"↑ ↓  j k", "select a node"},
+		{"Home End", "the first and the last node"},
+		{"Ctrl+B Ctrl+F", "a page up and down"},
+		{"← →  h l", "collapse and expand"},
+		{"Enter  " + focus, "type into the terminal of the node"},
+		{focus, "leave the terminal (all the other keys go to the process)"},
+		{"o  Space", "the operations of the node"},
+		{"PgUp PgDn", "scroll the terminal (Shift+PgUp, Shift+PgDn while typing into it)"},
+		{"z", "show one thing at a time: the tree, or the terminal"},
+		{"q  Ctrl+C", "quit"},
+	} {
+		rows = append(rows, named(k[0], k[1], 16, w)...)
+	}
+	var marks []string
+	for st := rt.StatusWaiting; st <= rt.StatusPaused; st++ {
+		marks = append(marks, statusStyle(st).Render(statusMarks[st]+" "+rt.StatusName(st)))
+	}
+	rows = append(append(rows, ""), wrap(strings.Join(marks, "  "), w)...)
+	return append(rows, "", styleDim.Render("Press a key to close this"))
+}
+
+// named returns the rows of a text after its name, in two columns
+func named(name, text string, nameWidth, w int) []string {
+	var rows []string
+	name = fit(name, nameWidth)
+	for _, line := range wrap(text, w-nameWidth) {
+		rows = append(rows, name+line)
+		name = strings.Repeat(" ", nameWidth)
+	}
+	return rows
+}
+
+// wrap breaks the lines of a text to the width, an empty text has no lines
+func wrap(text string, w int) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.Split(ansi.Wrap(text, max(w, 1), ""), "\n")
+}

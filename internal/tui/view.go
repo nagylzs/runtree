@@ -1,0 +1,205 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/nagylzs/runtree/internal/nodeview"
+	"github.com/nagylzs/runtree/internal/rt"
+	"github.com/nagylzs/runtree/internal/vterm"
+)
+
+func (m *model) View() tea.View {
+	var v tea.View
+	v.AltScreen = true
+	if m.w <= 0 || m.h <= 0 {
+		return v
+	}
+	m.tree.RLock("tui view")
+	defer func() { m.tree.RUnlock() }()
+	v.WindowTitle = "runtree: " + oneLine(m.tree.Root.DisplayLabel())
+
+	h := max(m.h-footerRows, 1)
+	var rows []string
+	var cursor *vterm.Cursor
+	var node []string
+	x := 0
+	if m.split() || m.inTerm || m.dialog != nil {
+		w, _ := m.terminalSize()
+		node, cursor = m.nodeRows(w, h)
+	}
+	switch {
+	case m.split():
+		x = m.treeWidth() + 1
+		rows = m.treeView(x-1, h)
+		for i := range rows {
+			rows[i] += "│" + node[i]
+		}
+	case node != nil:
+		rows = node
+	default:
+		rows = m.treeView(m.w, h)
+	}
+	if m.h > footerRows {
+		rows = append(rows, m.footer(m.w))
+	}
+	v.SetContent(strings.Join(rows, "\n"))
+	if cursor != nil && x+cursor.X < m.w {
+		v.Cursor = tea.NewCursor(x+cursor.X, headerRows+cursor.Y)
+		v.Cursor.Shape, v.Cursor.Blink = tea.CursorShape(cursor.Shape), cursor.Blink
+	}
+	return v
+}
+
+// treeView returns h rows of the tree, of width w
+func (m *model) treeView(w, h int) []string {
+	lines := m.visibleLines()
+	rows := make([]string, h)
+	for i := range rows {
+		if j := m.top + i; j < len(lines) {
+			rows[i] = m.treeRow(lines[j], w)
+		} else {
+			rows[i] = strings.Repeat(" ", w)
+		}
+	}
+	return rows
+}
+
+func (m *model) treeRow(l treeLine, w int) string {
+	r := nodeview.NewRow(l.node)
+	arrow := "  "
+	if r.HasChild && r.Expanded {
+		arrow = "▾ "
+	} else if r.HasChild {
+		arrow = "▸ "
+	}
+	indent := strings.Repeat(" ", min(l.depth*2, w/2)) + arrow
+	mark, title, right := statusMarks[r.Status]+" ", oneLine(r.Title), r.Elapsed
+	if strings.Contains(right, " ") && w < 2*minSplitWidth { // the total time is only in the header then
+		right, _, _ = strings.Cut(right, " ")
+	}
+	st := statusStyle(r.Status)
+	if w >= minSplitWidth { // there is room for the status too
+		status := oneLine(r.StatusText)
+		right = strings.TrimSpace(status + "  " + right)
+		if l.node != m.sel {
+			right = st.Render(status) + strings.TrimPrefix(right, status)
+		}
+	}
+	if l.node == m.sel {
+		row := split(indent+mark+title, right, w)
+		if m.inTerm || m.dialog != nil {
+			return styleOther.Render(row)
+		}
+		return styleSelected.Render(row)
+	}
+	return split(indent+st.Render(mark)+title, right, w)
+}
+
+// nodeRows returns h rows of width w about the selected node: its title and status, and its terminal, or the dialog. The
+// cursor is the one of the terminal, when the user types into it.
+func (m *model) nodeRows(w, h int) ([]string, *vterm.Cursor) {
+	n := m.sel
+	r := nodeview.NewRow(n)
+	term := m.terms.get(n)
+	right := ""
+	if term != nil {
+		if s := term.Scrolled(); s > 0 {
+			right = styleMessage.Render(fmt.Sprintf("↑ %d lines back", s))
+		}
+	}
+	status := statusStyle(n.Status).Render(statusMarks[n.Status] + " " + oneLine(r.StatusText))
+	rows := []string{
+		split(styleTitle.Render(oneLine(r.Title))+" "+styleDim.Render(r.TypeName), right, w),
+		split(status, r.Elapsed, w),
+	}
+
+	var content []string
+	var cursor *vterm.Cursor
+	room := max(h-headerRows, 1)
+	switch {
+	case m.dialog != nil:
+		// the dialogs lock the tree when they need it
+		m.tree.RUnlock()
+		content = m.dialog.view(m, w, room)
+		m.tree.RLock("tui view")
+	case term != nil && n.StartError == "":
+		content, cursor = term.View(room)
+		if !m.inTerm {
+			cursor = nil
+		}
+	default:
+		content = propertyRows(n, w)
+	}
+	for i := range room {
+		row := ""
+		if i < len(content) {
+			row = content[i]
+		}
+		rows = append(rows, fit(row, w))
+	}
+	return rows[:min(len(rows), h)], cursor
+}
+
+// propertyRows shows the properties of a node that has no terminal
+func propertyRows(n *rt.Node, w int) []string {
+	const nameWidth = 14
+	var rows []string
+	values := nodeview.PropertyValues(n, time.Now())
+	for _, p := range nodeview.Properties {
+		v := values[p.ID]
+		if !p.Visible(v, false) {
+			continue
+		}
+		rows = append(rows, named(styleDim.Render(p.Name), strings.ReplaceAll(v.Text, "\t", " "), nameWidth, w)...)
+	}
+	return rows
+}
+
+// footer is the status line: a message or the keys, and the number of the nodes that may need the user
+func (m *model) footer(w int) string {
+	var left string
+	message := m.currentMessage()
+	focus := keyLabel(m.focusKey)
+	switch {
+	case m.stopping:
+		left = styleMessage.Render("Stopping, waiting for: " + strings.Join(m.running(), ", "))
+	case m.exitIn >= 0:
+		left = styleMessage.Render(fmt.Sprintf("The tree finished: %s. runtree-tui exits in %d seconds, press a key to stay",
+			rt.StatusName(m.tree.Root.Status), m.exitIn))
+	case message != "":
+		left = styleMessage.Render(message)
+	case m.dialog != nil:
+	case m.inTerm:
+		left = styleSelected.Render(" TERMINAL ") + " " + focus + " back to the tree"
+		if term := m.terms.get(m.sel); term != nil && term.Closed() {
+			left += "   (the process has exited)"
+		}
+	default:
+		left = "Enter terminal   o operations   ? keys   q quit"
+	}
+
+	counts := nodeview.NavModeCounts(m.tree.Nodes, true)
+	var attention []string
+	for _, mode := range nodeview.AttentionModes {
+		if n := counts[mode]; n > 0 {
+			st := nodeview.NavModeToStatus(mode)
+			attention = append(attention, statusStyle(st).Render(fmt.Sprintf("%s %d %s", statusMarks[st], n,
+				strings.ToLower(nodeview.NavModeName(mode)))))
+		}
+	}
+	return split(left, strings.Join(attention, "  "), w)
+}
+
+// oneLine replaces the control characters of a text (e.g. line breaks) with spaces
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r == ansi.DEL {
+			return ' '
+		}
+		return r
+	}, s)
+}

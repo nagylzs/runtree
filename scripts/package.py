@@ -16,7 +16,7 @@ import zipfile
 from gitversion import git_version
 
 DIR = os.path.abspath(os.path.join(__file__, os.pardir, os.pardir))
-programs = ["runtree", "runtree-headless", "rtrunner", "runtree-lsp"]
+programs = ["runtree", "runtree-tui", "runtree-headless", "rtrunner", "runtree-lsp"]
 extras = ["README.md", "LICENSE"]
 
 

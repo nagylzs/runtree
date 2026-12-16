@@ -1,0 +1,60 @@
+package tui
+
+import (
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/nagylzs/runtree/internal/rt"
+)
+
+// Only the 16 colors of the terminal are used, so they fit its dark or light theme
+var (
+	styleTitle    = lipgloss.NewStyle().Bold(true)
+	styleDim      = lipgloss.NewStyle().Faint(true)
+	styleSelected = lipgloss.NewStyle().Reverse(true)
+	styleOther    = lipgloss.NewStyle().Bold(true).Underline(true) // the selected node, when the tree has no focus
+	styleMessage  = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
+)
+
+// statusMarks and statusColors show the status of the nodes in the tree, the marks are different without colors too
+var (
+	statusMarks = map[rt.Status]string{rt.StatusWaiting: "·", rt.StatusFrozen: "*", rt.StatusRunning: "●",
+		rt.StatusSuccess: "✓", rt.StatusFailed: "✗", rt.StatusSkipped: "-", rt.StatusPaused: "!"}
+	statusColors = map[rt.Status]string{rt.StatusWaiting: "", rt.StatusFrozen: "5", rt.StatusRunning: "4",
+		rt.StatusSuccess: "2", rt.StatusFailed: "1", rt.StatusSkipped: "", rt.StatusPaused: "3"}
+)
+
+func statusStyle(st rt.Status) lipgloss.Style {
+	s := lipgloss.NewStyle()
+	if c := statusColors[st]; c != "" {
+		s = s.Foreground(lipgloss.Color(c))
+	}
+	return s.Bold(st == rt.StatusFailed || st == rt.StatusPaused)
+}
+
+// fit cuts or pads a styled row to the width
+func fit(row string, w int) string {
+	if n := ansi.StringWidth(row); n < w {
+		return row + strings.Repeat(" ", w-n)
+	} else if n > w {
+		return ansi.Truncate(row, w, "") // it keeps the escape sequences, also the resets at the end
+	}
+	return row
+}
+
+// split puts two texts on the sides of a row of width w, the left one is cut when they do not fit
+func split(left, right string, w int) string {
+	room := w - ansi.StringWidth(right)
+	if right != "" {
+		room--
+	}
+	if room < 1 {
+		return fit(ansi.Truncate(left, w, "…"), w)
+	}
+	row := fit(ansi.Truncate(left, room, "…"), room)
+	if right != "" {
+		row += " " + right
+	}
+	return row
+}

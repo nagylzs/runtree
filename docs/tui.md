@@ -1,0 +1,90 @@
+# The text mode interface
+
+`runtree-tui` runs a tree in a text terminal: the tree is on the left, the terminal of the selected node is on the
+right, and you can type into it. It is the interactive program for the places without a desktop, e.g. a server that you
+reach over ssh. It is a separate program, without GTK and VTE, and it does not need `socat`.
+
+```bash
+runtree-tui deploy.rt.yaml
+```
+
+```
+▾ ● Deploy the shop              00:05│Shell Run
+    ✓ Create the database          6ms│● Running PID=311217                         00:05
+    ! Broken step                  2ms│bash-5.3$ stty size
+  ▾ ● Web servers                00:05│19 71
+      ● Shell                    00:05│bash-5.3$
+      · Needs DNS                     │
+    * DNS                             │
+ TERMINAL  Ctrl+G back to the tree                                        ! 1 paused
+```
+
+It loads and runs the tree like `runtree`, with the same [options](reference/cli.md#runtree-tui) for the runners, the
+lock file and the log database. Unlike [`runtree-headless`](headless.md), it has a user: a node with `on_error: paused`
+waits for you.
+
+It is new, and it does not have everything that the [GUI](gui.md) has. See [what is missing](#what-is-missing).
+
+## The tree and the terminal
+
+The keys go either to the tree or to the terminal. **Ctrl+G** moves between them; while you are in the terminal, the
+status line shows `TERMINAL`, and every other key goes to the process, Ctrl+C too. They go there also after the process
+has exited, so that a key that comes too late is not a command of the tree.
+
+| Key in the tree | What it does |
+|-----------------|--------------|
+| ↑ ↓, `k` `j` | select a node |
+| Home, End | the first and the last node |
+| Ctrl+B, Ctrl+F | a page up and down |
+| ← →, `h` `l` | collapse and expand; ← on a collapsed node selects its parent |
+| Enter, Ctrl+G | type into the terminal of the node; Enter expands or collapses a node without a terminal |
+| `o`, Space | the [operations](gui.md#operations) that are allowed on the node now |
+| PgUp, PgDn | scroll the terminal (while you are in the terminal: Shift+PgUp, Shift+PgDn) |
+| `z` | show one thing at a time, the tree or the terminal; windows narrower than 60 columns always work like this |
+| `?`, F1 | the list of the keys |
+| `q`, Ctrl+C | quit |
+
+If the programs in your terminals need Ctrl+G, choose another key, e.g. `--focus-key f12`.
+
+The mark before a node is its status: `·` Waiting, `*` Frozen, `●` Running, `✓` Success, `✗` Failed, `-` Skipped, `!`
+Paused. The right end of the status line counts the failed and the paused nodes. A node that has no terminal (a `seq`, a
+`par`, or a node that was not started) shows its properties in the place of it.
+
+A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` on the local runner, whatever terminal
+`runtree-tui` runs in.
+
+## Operations
+
+`o` lists the operations that are allowed on the selected node, with a key for each. The ones with an upper case key are
+for all the nodes below it, like the **All** button of the GUI. When Re-run or Reset takes back
+[resources](coordination.md) that other nodes may need, it asks which ones; Enter cancels it there.
+
+## Quitting
+
+When there are unfinished nodes, `q` asks for the result of an addition, so that you do not quit by accident. Then the
+running processes are terminated as in the [GUI](gui.md#closing-runtree): SIGINT, SIGTERM after 10 seconds, SIGKILL after
+10 more. The status line shows which ones it waits for.
+
+| Signal | What it does |
+|--------|--------------|
+| SIGINT (from another process) | asks, like `q` |
+| SIGTERM | quits without asking (exit code 143), a second one exits at once |
+| SIGHUP: the terminal was closed, or the ssh connection is gone | quits without asking (exit code 129) |
+
+So **start it in `tmux` or `screen` when the tree must survive a lost ssh connection.**
+
+With `--exit-on-finish` it exits 10 seconds after the root node is finished, unless you press a key, and the exit code
+tells how the tree ended, like the one of the [GUI](gui.md#closing-runtree).
+
+The messages of the log would be written over the screen, so they are printed when it exits (the last 64 kB). To keep
+all of them, redirect stderr: `runtree-tui -v deploy.rt.yaml 2>runtree.log`.
+
+## What is missing
+
+- The search, the lists by status, and the log, variable and environment tabs of the GUI; the properties of a node that
+  has a terminal.
+- The mouse. The selection of text is the one of the terminal that you use.
+- A few rare sequences in the terminals: the insert mode (`ESC [ 4 h`) and the second character set (SO and SI). When the
+  window gets narrower, the long lines that are already there are cut, not wrapped.
+- **Windows is experimental.** Ctrl+Space cannot be typed (the input library reports every press of Shift, Ctrl and
+  AltGr as Ctrl+Space, so it is ignored), and some lines are lost when the window gets narrower.

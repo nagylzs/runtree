@@ -22,14 +22,15 @@ Read these in order the first time; each page builds on the previous ones.
 8. [Logs and history](logging.md): events, the Log tab, saving the runs in SQLite
 9. [Running trees in practice](practice.md): lock files, signals and exit, several users, patterns and pitfalls
 10. [Running without the GUI](headless.md): `runtree-headless` in CI and cron, exit codes, output
+11. [The text mode interface](tui.md): `runtree-tui`, the tree and the terminals in a text terminal, e.g. over ssh
 
 The [examples](../examples/README.md) go from the simplest tree to a realistic rolling upgrade.
 
 ## Reference
 
 - [Node properties](reference/properties.md): every property of the tree files (generated from the source)
-- [Command line](reference/cli.md): the options of `runtree`, `runtree-headless`, `rtrunner` and `runtree-lsp`, exit
-  codes, files
+- [Command line](reference/cli.md): the options of `runtree`, `runtree-tui`, `runtree-headless`, `rtrunner` and
+  `runtree-lsp`, exit codes, files
 - [Events](logging.md#events): the events of the log
 - [Editor support](editors.md): the JSON Schema, the language server and the VS Code extension
 

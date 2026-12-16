@@ -261,7 +261,7 @@ extension / yaml-language-server); the semantic checks need runtree's own parser
 
 # TUI (plan, 2026-12-16)
 
-`runtree-tui`, a binary of its own (`runtree` links GTK): the tree, the terminal of the selected node, the operations.
+`runtree-tui` is a binary of its own (`runtree` links GTK): the tree, the terminal of the selected node, the operations.
 A prototype (2026-12-16, not in the repository) ran on Linux, macOS 27 and Windows 11 with
 [Bubble Tea](https://charm.land/bubbletea) v2 and the terminal emulator `charm.land/cvt` 1.0.1 (Apache 2.0, the renamed
 `github.com/charmbracelet/x/vt`): the emulator gets the output from `Client.SetOutput`, its input goes to
@@ -270,29 +270,30 @@ shells, and cmd, PowerShell and edit on Windows was replayed in tmux: the screen
 for the gaps below.
 
 1. Done: `internal/nodeview`, the logic of the GUI that the TUI needs too.
-2. The first version: the tree, the terminal, the operations, a key that moves the focus between them (Ctrl+C must
-   reach the process), quitting with a confirmation. `SetNoTerminal` is set only for unattended trees now (`run.go`).
-3. Later: the search, the lists, the properties and the log, the mouse.
+2. Done: the first version, `runtree-tui` (docs/tui.md, `internal/tui`, `internal/vterm`): the tree, the terminal, the
+   operations, a key that moves the focus between them, quitting with a confirmation.
+3. Next: the search, the lists, the properties and the log, the mouse. Test it on macOS and in a Windows Terminal window,
+   and add it to the Homebrew formula.
 
 What the prototype found:
 
-* cvt behind a small interface of our own, with tests. cvt 1.0.1 sends a NUL or an invalid character for the modifier
+* cvt is behind `internal/vterm`, that works around most of this. cvt 1.0.1 sends a NUL or an invalid character for the modifier
   keys, and nothing for Enter, the arrows or Ctrl+C with CapsLock on (drop the keys without a character, remove the
   lock modifiers); it cuts the bottom rows off when the terminal gets shorter, with the line of the cursor (scroll them
   into the scrollback first; not between the two halves of an escape sequence). No insert mode (`ESC [4h`) and no G1
   character set (SO/SI). Long lines are cut when the terminal gets narrower, not wrapped. cvt has pull requests for the
   last three.
-* memory: an idle terminal of 160x50 is about 5 MB, 10000 lines of scrollback are 70-100 MB. Store the scrollback
-  compactly (`Scrollback.SetSink`), and replace the emulator of a finished node with the text of its screen.
+* memory: an idle terminal of 160x50 is about 5 MB, 10000 lines of scrollback are 70-100 MB, so
+  `internal/vterm` keeps the scrollback as text, and only the text of the screen after the end of the output.
 * a node that writes without a pause (`yes`) used about 180% CPU; the keys still arrived in about 45 ms.
-* set `TERM=xterm-256color` for the nodes: they would get the one of the outer terminal (e.g. tmux).
+* the local nodes get `TERM=xterm-256color` (`runner.SetEnv`), not the one of the outer terminal (e.g. tmux).
 * Windows: experimental until Bubble Tea's input library is fixed: every press of Shift, AltGr or Ctrl arrives as
   Ctrl+Space (github.com/charmbracelet/ultraviolet, pull request 184, open since 2026-09-09; a build with the same fix
-  worked). ConPTY wraps its screen again and repaints it when the window gets narrower, so some lines are lost. Not
+  worked). Until then runtree-tui ignores Ctrl+Space on Windows (`ignoredKey`). ConPTY wraps its screen again and repaints it when the window gets narrower, so some lines are lost. Not
   tested: a real Windows Terminal window.
-* quitting took 12-22 s with an idle shell or vim, they ignore SIGINT (and some SIGTERM): show what it waits for. Maybe
+* quitting took 12-22 s with an idle shell or vim, they ignore SIGINT (and some SIGTERM): the status line shows what it waits for. Maybe
   the runner should send SIGHUP too, as a closed terminal does (for the GUI too).
-* cvt and Bubble Tea v2 need Go 1.26 (go.mod has 1.25).
+* cvt and Bubble Tea v2 need Go 1.26.
 
 # Adoptability (from a review, 2026-09-16)
 
@@ -305,7 +306,7 @@ Ordered by impact:
 * Done: SSH transport for runners, instead of the unauthenticated TCP daemon on :5000 (see "Runners" above).
 * TUI frontend (non-GTK), so runtree works interactively over SSH, and on Windows (`runtree-headless` covers the
   unattended runs, the TUI would be its interactive sibling). GTK4+VTE+cgo is the biggest build barrier (on macOS
-  Homebrew installs them, on Windows the GUI does not build). Next, see "TUI" below.
+  Homebrew installs them, on Windows the GUI does not build). The first version is done, see "TUI" above.
 * Headless mode: done, `runtree-headless` (docs/headless.md, `internal/headless`, `rt.Tree.SetUnattended`): the
   output on stdout with the labels of the nodes, the events on stderr, on_error paused fails, the run stops when
   nothing runs and nothing can be started, exit codes 0 / 1 / 2 / 3 / 75 / 130 / 143. It also builds for Windows (the

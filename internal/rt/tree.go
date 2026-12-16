@@ -48,6 +48,7 @@ type Tree struct {
 
 	defaultRunner string // the runner of the nodes that do not specify one, see Sources.DefaultRunner
 
+	noTerminal bool          // see SetNoTerminal
 	unattended bool          // see SetUnattended
 	ended      chan struct{} // closed when an unattended run ends, see Ended
 	end        End
@@ -227,6 +228,13 @@ func (t *Tree) SetTerminalHelper(helper TerminalHelper) {
 // SetOutputRecorder sets the recorder of the terminal output, it must be called before the tree runs
 func (t *Tree) SetOutputRecorder(r OutputRecorder) {
 	t.outputRecorder = r
+}
+
+// SetNoTerminal starts the processes without the local sockets that a terminal attaches to (runner.Client.PtyPath): the
+// frontend gets their output from the output recorder, and writes their input with runner.Client.Type. It must be
+// called before the tree runs.
+func (t *Tree) SetNoTerminal() {
+	t.noTerminal = true
 }
 
 // UnfinishedRunCounts counts the run nodes that are not in Success or Skipped status, grouped by status.

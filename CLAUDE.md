@@ -6,13 +6,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `runtree` is a process scheduler: a YAML file defines a tree of nodes (`run` / `seq` / `par`), and a GTK4 GUI
 (`runtree`) schedules the leaf commands on runners, which execute them in pseudo-terminals and stream the ptys back
-so they can be shown/interacted with in the GUI. `runtree-headless` runs the same trees without the GUI (CI, cron). The default runner is embedded in `runtree` (`runner: local`); an
+so they can be shown/interacted with in the GUI. `runtree-headless` runs the same trees without the GUI (CI, cron), `runtree-tui` in a text terminal. The default runner is embedded in `runtree` (`runner: local`); an
 `rtrunner` daemon (`runner: host:port`) runs them on another machine. `docs/` is the user documentation (README.md
 is the overview): the YAML format, node properties, statuses, operations, runners — consult it before changing parser
 or scheduler semantics, and update it with the change. TODO.md lists planned work.
 
-Go module: `github.com/nagylzs/runtree` (Go 1.25+, cgo required for the GUI). Linux is the primary target;
-`rtrunner`, `runtree-headless` and `runtree-lsp` also build for Windows (`build.py` cross-builds them into
+Go module: `github.com/nagylzs/runtree` (Go 1.26+, cgo required for the GUI). Linux is the primary target;
+`rtrunner`, `runtree-headless`, `runtree-tui` and `runtree-lsp` also build for Windows (`build.py` cross-builds them into
 `dist/windows/amd64/`, or `build.py` on a Windows host; tested on Windows 11 and under wine, with a separate
 `WINEPREFIX`) and macOS, `runtree` (GUI) does not build on Windows (VTE dependency); see TODO.md for Windows and macOS.
 
@@ -35,6 +35,7 @@ The default runner is the local one, embedded in `runtree`, so no `rtrunner` is 
 ```bash
 ./runtree -v examples/03-parallel.rt.yaml  # GUI; --max-depth, --cpu-profile, --mem-profile, --net-profile-port also available
 ./rtrunner -v                     # only for runner: host:port; listens on :5000 (-l to change); -d for debug logs
+go build -o runtree-tui ./cmd/runtree-tui            # no GTK; the text mode interface (docs/tui.md)
 go build -o runtree-headless ./cmd/runtree-headless  # no GTK; exit code 0 success, 2 failed, 3 stopped (docs/headless.md)
 ```
 
@@ -50,7 +51,7 @@ The GUI has a dark and a light palette (`--appearance`); dark is the default whe
 
 ## Architecture
 
-Four binaries; `runtree`, `runtree-headless` and `rtrunner` share the runner protocol:
+Five binaries; `runtree`, `runtree-tui`, `runtree-headless` and `rtrunner` share the runner protocol:
 
 - `cmd/rtrunner` → `internal/runner` (server side). Accepts TCP connections; each connection becomes one
   `Server` that runs exactly one command in a pty (`server_unix.go` via creack/pty, `server_windows.go` via conpty).
@@ -72,6 +73,12 @@ Four binaries; `runtree`, `runtree-headless` and `rtrunner` share the runner pro
   their labels (`output.go`; `--output failed` holds the lines of a node until it finishes, `none` drops them), the
   events to stderr (`events.go`). `internal/app` is what it shares with `runtree` (loading the tree, `--lock` and the
   `lock` property, `--log-db`, `StopRunning`); `--thaw` is `rt.Tree.ThawGates` (`thaw.go`).
+- `cmd/runtree-tui` → `internal/tui` (Bubble Tea v2): `model.go` (the state, the keys), `view.go`, `dialogs.go`,
+  `terminals.go` (the `TerminalHelper` and the `OutputRecorder` of the tree), `tui.go` (the run, the signals). The main
+  loop waits for the tree lock, so the callbacks of the tree must never wait for it (no `Program.Send`): they only call
+  `model.wake`. `internal/vterm` is the terminal emulator (a wrapper of `charm.land/cvt`): it gets the output, and sends
+  the input with `Client.Type` (`Tree.SetNoTerminal`: no pty socket, no socat). `TestRunInTerminal` runs the whole
+  program in a `vterm`. By hand: in tmux, with `send-keys` and `capture-pane -p`.
 - `cmd/runtree` → `internal/rt` (tree model + scheduler) + `internal/gtkui` (GTK4 GUI). Each started node opens its
   own `runner.Client` connection; `runner.ParseAddress` parses the `runner` property (`local`, `host:port`,
   `tcp://host:port`, `ssh://[user@]host[:port][/path]`); `runtree --runner` sets the default (`Sources.DefaultRunner`).
@@ -137,7 +144,7 @@ when adding methods.
 What a frontend shows about the nodes, without GTK (it must not import gotk4): the texts of the rows (`NewRow`) and of
 the selected node (`StatusText`), the properties (`PropertyValues`), the lists by status (`navmode.go`), the search
 (`search.go`), the manual operations with their messages and the unprovide plan (`ops.go`, `unprovide.go`). New texts
-and rules that a TUI would need too belong here, `gtkui` has the widgets.
+and rules that both frontends need belong here, `gtkui` and `tui` draw them.
 
 ### GUI (`internal/gtkui`)
 Package-level globals `RunTree`, `Application`, `GtkApplication` (`global.go`). `RunTreeApp` owns the VTE terminals

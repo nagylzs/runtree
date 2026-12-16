@@ -23,7 +23,7 @@ func longOptions(t reflect.Type) []string {
 	return res
 }
 
-// Every option of runtree and rtrunner is documented in docs/reference/cli.md
+// Every option of the programs is documented in docs/reference/cli.md
 func TestOptionsDocumented(t *testing.T) {
 	b, err := os.ReadFile("../../docs/reference/cli.md")
 	if err != nil {
@@ -32,6 +32,7 @@ func TestOptionsDocumented(t *testing.T) {
 	doc := string(b)
 	sections := map[string]reflect.Type{
 		"## runtree\n":          reflect.TypeOf(CLIArgs{}),
+		"## runtree-tui\n":      reflect.TypeOf(TUICLIArgs{}),
 		"## runtree-headless\n": reflect.TypeOf(HeadlessCLIArgs{}),
 		"## rtrunner\n":         reflect.TypeOf(RtRunnerCLIArgs{}),
 	}

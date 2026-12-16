@@ -7,7 +7,7 @@ type BaseArgs struct {
 	ShowVersion bool   `long:"version" description:"Show version information and exit"`
 }
 
-// RunArgs are the options of runtree and runtree-headless for loading and running a tree
+// RunArgs are the options of runtree, runtree-tui and runtree-headless for loading and running a tree
 type RunArgs struct {
 	MaxDepth    uint     `long:"max-depth" description:"Maximum tree depth"`
 	Check       bool     `long:"check" description:"Only check the tree file (and the included files), then exit"`
@@ -42,6 +42,14 @@ type HeadlessCLIArgs struct {
 	BaseArgs
 	RunArgs
 	Output string `long:"output" value-name:"MODE" choice:"all" choice:"failed" choice:"none" default:"all" description:"The terminal output of the nodes on stdout: all, failed (only of the nodes that fail, when they fail) or none"`
+}
+
+// TUICLIArgs are the options of runtree-tui
+type TUICLIArgs struct {
+	BaseArgs
+	RunArgs
+	ExitOnFinish bool   `long:"exit-on-finish" description:"Exit 10 seconds after the root node is finished (unless a key is pressed); the exit code is 0 when the root is Success, 2 when it is Failed, 3 when runtree-tui was closed before it finished"`
+	FocusKey     string `long:"focus-key" value-name:"KEY" default:"ctrl+g" description:"The key that moves the focus between the tree and the terminal, the processes cannot get it: e.g. ctrl+g, ctrl+] or f12"`
 }
 
 const DefaultListenAddress = ":5000"

@@ -185,7 +185,7 @@ func runMain(args config.CLIArgs, posArgs []string) error {
 	app.StopRunning(runTree)
 	if args.ExitOnFinish && exitCode == 0 {
 		runTree.RLock("exit code")
-		exitCode = finishExitCode(runTree.Root.Status)
+		exitCode = app.FinishExitCode(runTree.Root.Status)
 		runTree.RUnlock()
 	}
 	return nil

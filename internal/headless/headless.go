@@ -74,7 +74,7 @@ func Run(args config.HeadlessCLIArgs, fileArg string, stdout, stderr io.Writer, 
 		}
 		defer app.CloseLogDB(db)
 		events = logging.Multi(events, db.Handler())
-		output = recorders{out, app.LogDBRecorder(db)}
+		output = app.Recorders{out, app.LogDBRecorder(db)}
 	}
 	tree.SetLogHandler(events)
 	tree.SetOutputRecorder(output)

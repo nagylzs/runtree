@@ -35,6 +35,8 @@ developers whose upgrades and deployments are mostly automated, but still need a
   multi-line text into a terminal, graceful termination of the processes.
 - **Without the GUI too:** `runtree-headless` runs the same trees in CI or from cron, with the output of every step
   on stdout and an exit code that tells how the run ended (it also stops when nothing can go on, e.g. frozen nodes).
+- **In a text terminal too:** `runtree-tui` shows the tree and the live terminals without a desktop, e.g. on a server
+  over ssh.
 - **Editor support:** a JSON Schema, a language server and a VS Code extension, with errors as you type.
 
 ## Why runtree
@@ -105,7 +107,7 @@ brew install nagylzs/runtree/runtree
 
 The [releases](https://github.com/nagylzs/runtree/releases) have the programs for Linux (amd64), macOS (Apple
 silicon) and Windows (without the GUI): unpack the archive and put the programs in your `PATH`. The GUI needs GTK 4,
-VTE and socat from your system (`brew install gtk4 vte3 socat` on macOS). Or build it from source, with Go 1.25+, GTK
+VTE and socat from your system (`brew install gtk4 vte3 socat` on macOS). Or build it from source, with Go 1.26+, GTK
 4 and VTE development packages:
 
 ```bash
@@ -124,7 +126,8 @@ See [Getting started](docs/getting-started.md) for the details and other distrib
 - [Writing tree files](docs/tree-files.md) · [Variables and the environment](docs/variables.md) ·
   [How a tree runs](docs/execution.md) · [Dependencies and locks](docs/coordination.md)
 - [The GUI](docs/gui.md) · [Runners](docs/runners.md) · [Logs and history](docs/logging.md) ·
-  [Running trees in practice](docs/practice.md) · [Running without the GUI](docs/headless.md)
+  [Running trees in practice](docs/practice.md) · [Running without the GUI](docs/headless.md) ·
+  [The text mode interface](docs/tui.md)
 - Reference: [node properties](docs/reference/properties.md) · [command line](docs/reference/cli.md) ·
   [editor support](docs/editors.md)
 - [Development](docs/development.md) · [TODO](TODO.md)
@@ -135,8 +138,8 @@ runtree is used for real upgrades and deployments, but it is young: the versions
 releases, and the tree format, the options and the runner protocol may still change between minor versions. Use the
 same version of runtree and of the `rtrunner`s that you install by hand (managed ssh runners are uploaded by runtree,
 so they always match; a different version is a start error, not a silent one). The GUI runs on Linux and macOS; the
-runner (`rtrunner`) and `runtree-headless` (without the GUI, e.g. for CI) also run on Windows. There is a Homebrew
-tap; Linux packages are planned.
+runner (`rtrunner`) and `runtree-headless` (without the GUI, e.g. for CI) also run on Windows. The text mode interface
+(`runtree-tui`) is new, and experimental on Windows. There is a Homebrew tap; Linux packages are planned.
 
 ## License
 

@@ -70,6 +70,36 @@ Exit codes: 0 when the root node is Success, 1 when the tree or the command line
 Failed, 3 when the run stopped (nothing runs, and nothing can be started), 75 when the lock file is locked, 130 on
 SIGINT, 143 on SIGTERM (see [exit codes](../headless.md#exit-codes)).
 
+## runtree-tui
+
+```
+runtree-tui [OPTIONS] TREE_FILE
+```
+
+Runs the tree in a text terminal (see [the text mode interface](../tui.md)).
+
+| Option | Description |
+|--------|-------------|
+| `-v`, `--verbose` | log the information messages (the events of the tree) too; the log is printed on stderr at the exit, or at once when stderr is redirected |
+| `-d`, `--debug` | log the debug messages too |
+| `--log-format=text\|json` | the format of the log on stderr (`text` by default) |
+| `--version` | print the version, and exit |
+| `--check` | only check the tree file and the files it includes, and exit |
+| `--focus-key=KEY` | the key that moves between the tree and the terminal (`ctrl+g` by default): `f1`-`f12`, or `ctrl+` with a letter or `]`, `\`, `^`, `_` (not `c`, `h`, `i`, `j`, `m`) |
+| `--exit-on-finish` | exit 10 seconds after the root node is finished, unless a key is pressed; the exit code tells how the tree ended |
+| `--max-depth=N` | the maximum depth of the tree, and of the includes (30 by default) |
+| `--runner=ADDRESS` | the runner of the nodes that do not specify one (`local` by default) |
+| `--rtrunner-dir=DIR` | a directory of `rtrunner-<goos>-<goarch>` binaries to upload to the hosts of ssh runners (also `RUNTREE_RTRUNNER_DIR`) |
+| `--no-ssh-share` | do not share one ssh connection for each host |
+| `--lock=FILE` | lock FILE while the tree runs; another runtree with the same lock file exits with 75 (the `lock` property of the root node does the same) |
+| `--log-db=FILE` | save the events and the terminal output in an SQLite database (`runtree --show-*` reads it) |
+| `--thaw=NODE` | thaw a node that is frozen in the tree file before the run: its id, title or path; it can be given several times (see [frozen nodes](../execution.md#frozen-nodes)) |
+| `-h`, `--help` | show the options |
+
+Exit codes: 0 when you quit, 1 when the tree or the command line has errors, or when it is not started in a terminal, 75
+when the lock file is locked, 129 on SIGHUP, 143 on SIGTERM. With `--exit-on-finish`: 0 when the root node is Success, 2
+when it is Failed, 3 when you quit before it finished.
+
 ## rtrunner
 
 ```

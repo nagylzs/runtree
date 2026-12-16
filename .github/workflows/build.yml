@@ -57,6 +57,8 @@ jobs:
           dist/linux/amd64/rtrunner_debug
           dist/linux/amd64/runtree
           dist/linux/amd64/runtree_debug
+          dist/linux/amd64/runtree-tui
+          dist/linux/amd64/runtree-tui_debug
           dist/linux/amd64/runtree-headless
           dist/linux/amd64/runtree-headless_debug
           dist/linux/amd64/runtree-lsp

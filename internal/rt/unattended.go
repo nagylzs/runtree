@@ -15,6 +15,7 @@ import (
 // SetUnattended makes the tree unattended, see above. It must be called before the tree runs.
 func (t *Tree) SetUnattended() {
 	t.unattended = true
+	t.SetNoTerminal()
 	t.ended = make(chan struct{})
 }
 

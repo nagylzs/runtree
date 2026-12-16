@@ -61,7 +61,7 @@ func (n *Node) connect(address string, args runner.CmdArgs, logger *slog.Logger,
 		if output != nil {
 			c.SetOutput(output)
 		}
-		if n.Tree.unattended {
+		if n.Tree.noTerminal {
 			c.SetNoTerminal()
 		}
 		if err = c.StartPty(ctx, args, n.procStateChanged); err != nil {

@@ -6,7 +6,7 @@ runtree runs on Linux and macOS. The GUI (`runtree`) needs GTK 4
 and VTE (the terminal widget of GNOME Terminal); the runner (`rtrunner`) is a static binary without dependencies, that
 also runs on macOS and other Linux machines.
 [`runtree-headless`](headless.md) runs trees without the GUI (e.g. in CI): it is a static binary too, that also runs
-on Windows.
+on Windows. [`runtree-tui`](tui.md) shows the tree and the terminals in a text terminal, also without GTK and VTE.
 
 At runtime, the GUI needs `bash` and `socat` (each terminal attaches to the process with `socat`). runtree does not
 start without `socat`.
@@ -28,9 +28,9 @@ silicon) and Windows (without the GUI), with the examples: unpack the archive, a
 The GUI needs the GTK 4, VTE and `socat` packages of your system (see below; on macOS `brew install gtk4 vte3 socat`).
 `runtree --version` tells the version. There are no Linux packages yet (they are planned).
 
-Or build it from source. The build needs Go 1.25 or newer (with cgo), gcc, pkg-config, the
+Or build it from source. The build needs Go 1.26 or newer (with cgo), gcc, pkg-config, the
 GTK 4 and VTE development packages, git and Python 3. If the `golang` package of your distribution is older than
-1.25, install Go from [go.dev](https://go.dev/dl/).
+1.26, install Go from [go.dev](https://go.dev/dl/).
 
 On Debian or Ubuntu:
 
@@ -69,15 +69,16 @@ put into `dist/<os>/<arch>/`, e.g. `dist/linux/amd64/`, or `dist/darwin/arm64/` 
 | File | What it is |
 |------|------------|
 | `runtree` | the scheduler and its GUI |
+| `runtree-tui` | the scheduler with a [text mode interface](tui.md) |
 | `runtree-headless` | the scheduler without the GUI, for [CI and cron](headless.md) |
 | `rtrunner` | the runner daemon, for [runners](runners.md) on other machines |
 | `runtree-lsp` | the language server for [editors](editors.md) |
 | `*_debug` | the same, with debug information |
 
-`dist/rtrunners/` has `rtrunner` for other platforms (Linux on x86_64, arm64 and 32 bit ARM, macOS). `runtree` and
-`runtree-headless` have them inside too: they upload the right one to the hosts of
+`dist/rtrunners/` has `rtrunner` for other platforms (Linux on x86_64, arm64 and 32 bit ARM, macOS). `runtree`,
+`runtree-tui` and `runtree-headless` have them inside too: they upload the right one to the hosts of
 [ssh runners](runners.md#ssh-runners). `dist/windows/amd64/` has the programs that run on Windows: `runtree-headless`,
-`rtrunner` and `runtree-lsp`.
+`runtree-tui`, `rtrunner` and `runtree-lsp`.
 
 `go build -o runtree ./cmd/runtree` builds it too, but without version information and without the `rtrunner`s for
 the uploads. See [Development](development.md) for the details of the build.

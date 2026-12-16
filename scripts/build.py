@@ -18,9 +18,9 @@ parser.add_argument("--no-windows", action="store_true", help="do not cross-buil
 parser.add_argument("--no-gui", action="store_true", help="do not build runtree (the GUI), even with GTK 4 and VTE")
 args = parser.parse_args()
 
-targets=["rtrunner", "runtree", "runtree-headless", "runtree-lsp"]
+targets=["rtrunner", "runtree", "runtree-tui", "runtree-headless", "runtree-lsp"]
 # the ones that run with the embedded rtrunner binaries (-tags rtrunners)
-embedding=["runtree", "runtree-headless"]
+embedding=["runtree", "runtree-tui", "runtree-headless"]
 
 DIR=os.path.abspath(os.path.join(__file__,os.pardir,os.pardir))
 
@@ -114,7 +114,7 @@ print("go mod tidy")
 run(["go", "mod", "tidy"])
 
 # The rtrunner binaries that runtree uploads to the hosts of managed ssh runners (ssh://host without a path): they are
-# embedded in runtree and runtree-headless (-tags rtrunners, see internal/rtrunners), and they are in dist/rtrunners too
+# embedded in runtree, runtree-tui and runtree-headless (-tags rtrunners, see internal/rtrunners), and they are in dist/rtrunners too
 # (for manual installs, or --rtrunner-dir).
 rtrunner_platforms = [
 	("linux", "amd64"), ("linux", "arm64"), ("linux", "arm"),
