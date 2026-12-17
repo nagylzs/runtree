@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -49,12 +50,15 @@ func TestSaveTerminal(t *testing.T) {
 		if cmd == nil {
 			t.Fatal("nothing is saved")
 		}
-		cmd()
+		if got := m.currentMessage(); !strings.HasPrefix(got, "Saving") {
+			t.Errorf("message before the end: %q", got)
+		}
+		m.Update(cmd())
 		if got := m.currentMessage(); !strings.HasPrefix(got, want) {
 			t.Errorf("message: %q, want %q", got, want)
 		}
 	}
-	run(press(t, m, "enter"), "Saved 32 line(s): "+file)
+	run(press(t, m, "enter"), "Saved 32 line(s): "+shortPath(file, 35))
 	if m.dialog != nil || !m.inTerm {
 		t.Error("it did not go back to the terminal")
 	}
@@ -74,7 +78,24 @@ func TestSaveTerminal(t *testing.T) {
 	if got, _ := os.ReadFile(file); string(got) != "mine" {
 		t.Errorf("it was overwritten: %q", got)
 	}
-	run(save(filepath.Join(file, "x")), "Not saved: ")
+	run(save(filepath.Join(file, "x")), "Not saved, ")
+	if got := m.currentMessage(); !strings.HasSuffix(got, "é.log"+string(filepath.Separator)+"x") {
+		t.Errorf("the end of the path is not in the message: %q", got)
+	}
+	press(t, m, "s")
+	if got := m.dialog.(*saveDialog).name; got != filepath.Join(file, "x") {
+		t.Errorf("the name that failed is not offered again, but %q", got)
+	}
+	press(t, m, "esc", "s")
+	if got := m.dialog.(*saveDialog).name; !strings.HasPrefix(got, "Database-2") {
+		t.Errorf("offered after that: %q", got)
+	}
+	press(t, m, "esc")
+	quoted := filepath.Join(filepath.Dir(file), "quoted.log")
+	run(save(`"`+quoted+`"`), "Saved 32")
+	if _, err := os.Stat(quoted); err != nil {
+		t.Error(err)
+	}
 	if cmd := save(" "); cmd != nil || m.dialog == nil {
 		t.Error("a file without a name")
 	}
@@ -94,7 +115,9 @@ func TestSaveWaitsForTheOutput(t *testing.T) {
 		_ = term.Close()
 	}()
 	file := filepath.Join(t.TempDir(), "a.log")
-	saveTerminal(term, file)
+	if message, saved := saveTerminal(term, file, file); !saved {
+		t.Error(message)
+	}
 	if got, _ := os.ReadFile(file); string(got) != "first\nlast\n" {
 		t.Errorf("the file: %q", got)
 	}
@@ -110,6 +133,41 @@ func TestSaveDialogSize(t *testing.T) {
 			if got := strings.Join(screen(t, m), "\n"); !strings.Contains(got, ".log█") || !strings.Contains(got, "Enter save") {
 				t.Errorf("%dx%d:\n%s", w, h, got)
 			}
+		}
+	}
+}
+
+// Windows opens these like files, but the text would be lost
+func TestValidName(t *testing.T) {
+	for _, name := range []string{"a.log", "a b.log", "../a.log", "../../x/./a.log", "~/a.log", filepath.Join(t.TempDir(), "a.log"),
+		"console.log", "null"} {
+		if !validName(name) {
+			t.Errorf("%q is refused", name)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		return
+	}
+	for _, name := range []string{`C:\a\b.log`, `C:b.log`, `\\server\share\a.log`} {
+		if !validName(name) {
+			t.Errorf("%q is refused", name)
+		}
+	}
+	for _, name := range []string{"con", "CON", "nul", "NUL ", "com1", "stream:x.log", `C:\x\nul`, `C:\a.log:b`, `\\.\nul`, `//./con`, `a\con`} {
+		if validName(name) {
+			t.Errorf("%q is accepted", name)
+		}
+	}
+}
+
+func TestShortPath(t *testing.T) {
+	for _, c := range []struct {
+		path string
+		w    int
+		want string
+	}{{"a.log", 5, "a.log"}, {"/long/path/a.log", 8, "…h/a.log"}} {
+		if got := shortPath(c.path, c.w); got != c.want {
+			t.Errorf("%s in %d columns: %q, want %q", c.path, c.w, got, c.want)
 		}
 	}
 }

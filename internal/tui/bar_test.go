@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	"github.com/nagylzs/runtree/internal/rt"
 )
 
 // The menu of the status line shows as many items as there is room for, the first ones and the keys always
@@ -101,5 +103,20 @@ func TestClickBar(t *testing.T) {
 	click(m, 16, m.h-1)
 	if m.dialog != nil {
 		t.Error("a hidden item was clicked")
+	}
+}
+
+// In a narrow terminal, how to leave it is the last thing that is left out
+func TestBarInNarrowTerminal(t *testing.T) {
+	for w := 30; w < 100; w++ {
+		m := newTestModel(t, testTree, w, 12)
+		addTerminal(m, node(t, m, "db"), "$ ")
+		m.tree.Lock("test")
+		node(t, m, "gate").Status, node(t, m, "web").Status = rt.StatusFailed, rt.StatusPaused
+		m.tree.UnLock()
+		press(t, m, "down", "enter")
+		if got := screen(t, m)[m.h-1]; !strings.Contains(got, "Ctrl+G Tree") {
+			t.Errorf("%d columns: %q", w, got)
+		}
 	}
 }

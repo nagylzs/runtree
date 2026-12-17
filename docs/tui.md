@@ -67,8 +67,8 @@ A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` o
 ## Saving a terminal
 
 After the process has exited, `s` in its terminal saves the text into a file: the screen and the history, without the
-colors. It asks for the name of the file, and offers one with the title of the node and the time, in the directory where
-`runtree-tui` was started. An existing file is never overwritten.
+colors. It asks for the name of the file, and offers one with the title of the node and the time, in the directory
+where `runtree-tui` was started. An existing file is never overwritten; `s` offers the name again when saving failed.
 
 The text is what the terminal shows: lines longer than its width are broken, and only about the last 10000 lines are
 kept. To save the whole output of every node, use [`--log-db`](logging.md).

@@ -24,7 +24,7 @@ func keyItem(key, label, k string) barItem {
 }
 
 // barItems returns the items for what has the focus now, the most important ones first. The ones at the end are left out
-// when they do not fit, except the last one.
+// when they do not fit, except the one for the list of the keys.
 func (m *model) barItems() []barItem {
 	zoom := "Full screen"
 	if m.zoom {
@@ -77,12 +77,16 @@ func (m *model) bar(x, w int) string {
 		widths[i] = ansi.StringWidth(texts[i])
 	}
 	last := len(items) - 1
+	kept := 0 // the room for the last one
+	if items[last].key == "?" {
+		kept = widths[last] + 1
+	}
 	var shown []string
 	end := x + w
 	for i, it := range items {
 		room := end - x
 		if i < last {
-			room -= widths[last] + 1
+			room -= kept
 		}
 		if widths[i] > room {
 			continue

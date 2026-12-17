@@ -220,8 +220,14 @@ func (m *model) footer(w int) string {
 	return split(left, right, w)
 }
 
+// minCountsWidth is the width of the window where the counts are shown next to the menu of the terminal
+const minCountsWidth = 50
+
 // attention counts the failed and the paused nodes, see nodeview.AttentionModes. It must be called with the tree locked.
 func (m *model) attention() []attentionCount {
+	if m.inTerm && m.w < minCountsWidth {
+		return nil // how to leave the terminal is more important
+	}
 	counts := nodeview.NavModeCounts(m.tree.Nodes, m.nav.onlyRun)
 	var attention []attentionCount
 	for _, mode := range nodeview.AttentionModes {

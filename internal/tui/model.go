@@ -29,12 +29,13 @@ const (
 
 // The messages of the main loop
 type (
-	changedMsg struct{}           // something on the screen may have changed
-	tickMsg    struct{}           // every second
-	quitMsg    struct{}           // quit, with a confirmation when there are unfinished nodes
-	stopMsg    struct{ code int } // quit without a confirmation
-	stoppedMsg struct{}           // the processes have exited
-	spinMsg    struct{}           // the next step of the animation while it quits
+	changedMsg  struct{}           // something on the screen may have changed
+	tickMsg     struct{}           // every second
+	quitMsg     struct{}           // quit, with a confirmation when there are unfinished nodes
+	stopMsg     struct{ code int } // quit without a confirmation
+	stoppedMsg  struct{}           // the processes have exited
+	notSavedMsg struct{ dialog *saveDialog }
+	spinMsg     struct{} // the next step of the animation while it quits
 )
 
 // model is the state of the screen. It is used only by the main loop of Bubble Tea, except for the methods wake and
@@ -60,7 +61,8 @@ type model struct {
 	zoom    bool            // one thing at a time, see minSplitWidth
 	dialog  dialog
 
-	barShown []barItem // in the status line, for the mouse
+	notSaved *saveDialog // the last one that failed, its name is offered again
+	barShown []barItem   // in the status line, for the mouse
 
 	stopping  bool
 	stopSince time.Time
@@ -143,6 +145,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = m.stop(msg.code)
 	case spinMsg:
 		cmd = spin()
+	case notSavedMsg:
+		m.notSaved = msg.dialog
 	case stoppedMsg:
 		cmd = tea.Quit
 	case tea.KeyPressMsg:
@@ -220,7 +224,10 @@ func (m *model) terminalKey(msg tea.KeyPressMsg, k string) {
 
 // saveTerminal asks where to save the text of the terminal
 func (m *model) saveTerminal() {
-	if term := m.terms.get(m.sel); term != nil {
+	term := m.terms.get(m.sel)
+	if m.notSaved != nil && m.notSaved.term == term {
+		m.dialog, m.notSaved = m.notSaved, nil
+	} else if term != nil {
 		m.dialog = newSaveDialog(term, m.sel.DisplayLabel(), time.Now())
 	}
 }
