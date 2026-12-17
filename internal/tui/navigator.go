@@ -145,6 +145,7 @@ func (m *model) keepSelectionVisible() {
 // setView changes what the tree pane shows. The selected node stays when it is there too, otherwise the first node that
 // was found is selected; in the whole tree, the parents of the selected node are expanded.
 func (m *model) setView(mode nodeview.NavMode, search string) {
+	m.showTree()
 	m.nav.mode, m.nav.search, m.nav.query = mode, search, nodeview.ParseQuery(search)
 	m.tree.Lock("tui view of the nodes")
 	defer m.tree.UnLock()

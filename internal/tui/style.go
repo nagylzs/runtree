@@ -14,15 +14,16 @@ var (
 	styleTitle    = lipgloss.NewStyle().Bold(true)
 	styleDim      = lipgloss.NewStyle().Foreground(lipgloss.Color("244"))
 	styleSelected = lipgloss.NewStyle().Reverse(true)
-	styleOther    = lipgloss.NewStyle().Bold(true).Underline(true) // the selected node, when the tree has no focus
+	styleOther    = styleDim.Reverse(true) // the selected node, when the tree has no focus
 	styleMessage  = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
 )
 
-// statusMarks and statusColors show the status of the nodes in the tree, the marks are different without colors too
+// statusMarks and statusColors show the status of the nodes in the tree, the marks are different without colors too. The
+// blue and the magenta are the bright ones: the others are hard to read on a dark background, e.g. in Windows Terminal.
 var (
 	statusMarks = map[rt.Status]string{rt.StatusWaiting: "·", rt.StatusFrozen: "*", rt.StatusRunning: "●",
 		rt.StatusSuccess: "✓", rt.StatusFailed: "✗", rt.StatusSkipped: "-", rt.StatusPaused: "!"}
-	statusColors = map[rt.Status]string{rt.StatusWaiting: "", rt.StatusFrozen: "5", rt.StatusRunning: "4",
+	statusColors = map[rt.Status]string{rt.StatusWaiting: "", rt.StatusFrozen: "13", rt.StatusRunning: "12",
 		rt.StatusSuccess: "2", rt.StatusFailed: "1", rt.StatusSkipped: "", rt.StatusPaused: "3"}
 )
 
@@ -32,6 +33,12 @@ func statusStyle(st rt.Status) lipgloss.Style {
 		s = s.Foreground(lipgloss.Color(c))
 	}
 	return s.Bold(st == rt.StatusFailed || st == rt.StatusPaused)
+}
+
+// underline underlines a whole row, with its spaces and its styled parts
+func underline(row string) string {
+	const on, off = "\x1b[4m", "\x1b[24m"
+	return on + strings.ReplaceAll(row, ansi.ResetStyle, ansi.ResetStyle+on) + off
 }
 
 // fit cuts or pads a styled row to the width

@@ -52,6 +52,7 @@ type model struct {
 	sel    *rt.Node
 	nav    navigator
 	inTerm bool
+	detail detail
 	zoom   bool // one thing at a time, see minSplitWidth
 	dialog dialog
 
@@ -217,8 +218,12 @@ func (m *model) paste(text string) {
 	term.Paste(text)
 }
 
-// scroll scrolls the terminal of the selected node by half a page
+// scroll scrolls the terminal of the selected node, or the tab that is shown, by half a page
 func (m *model) scroll(k string) {
+	if m.detail.tab != tabTerminal {
+		m.detail.scroll(k == "pgup")
+		return
+	}
 	if term := m.terms.get(m.sel); term != nil {
 		_, h := m.terminalSize()
 		if lines := max(h/2, 1); k == "pgup" {
@@ -252,9 +257,24 @@ func (m *model) treeKey(k string) tea.Cmd {
 			m.expand(true)
 		}
 	case "/":
+		m.showTree()
 		m.nav.searching = true
 	case "esc":
-		m.leaveView()
+		if m.detail.tab != tabTerminal {
+			m.detail.tab = tabTerminal
+		} else {
+			m.leaveView()
+		}
+	case "tab":
+		m.detail.tab = (m.detail.tab + 1) % tabCount
+	case "shift+tab":
+		m.detail.tab = (m.detail.tab + tabCount - 1) % tabCount
+	case "1", "2", "3", "4", "5", "6":
+		m.detail.tab = tab(k[0] - '1')
+	case "a":
+		if m.detail.tab == tabProperties {
+			m.detail.showAll = !m.detail.showAll
+		}
 	case "v":
 		m.dialog = m.newViewMenu()
 	case "x":
@@ -294,6 +314,16 @@ func (m *model) focusTerminal(on bool) {
 		return
 	}
 	m.inTerm = on
+	if on {
+		m.detail.tab = tabTerminal
+	}
+}
+
+// showTree leaves the tabs when they hide the tree
+func (m *model) showTree() {
+	if !m.split() {
+		m.detail.tab = tabTerminal
+	}
 }
 
 // expand expands or collapses the selected node, and tells if it has changed

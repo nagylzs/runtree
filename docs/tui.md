@@ -39,11 +39,12 @@ has exited, so that a key that comes too late is not a command of the tree.
 | ← →, `h` `l` | collapse and expand; ← on a collapsed node selects its parent |
 | Enter, Ctrl+G | type into the terminal of the node; Enter expands or collapses a node without a terminal |
 | `o`, Space | the [operations](gui.md#operations) that are allowed on the node now |
+| Tab, Shift+Tab, `1`-`6` | the [details](#the-details) of the node: properties, log, description, variables |
 | `/` | [search](#the-search-and-the-lists) the nodes |
 | `v` | the lists by status |
 | `!`, `x` | the list of the paused nodes, of the failed nodes; once more: back to the tree |
-| Esc | back to the whole tree from a search or a list |
-| PgUp, PgDn | scroll the terminal (while you are in the terminal: Shift+PgUp, Shift+PgDn) |
+| Esc | back to the terminal from the details, then to the whole tree from a search or a list |
+| PgUp, PgDn | scroll the terminal or the details (while you are in the terminal: Shift+PgUp, Shift+PgDn) |
 | `z` | show one thing at a time, the tree or the terminal; windows narrower than 60 columns always work like this |
 | `?`, F1 | the list of the keys (↑ ↓ scroll it) |
 | `q`, Ctrl+C | quit |
@@ -60,6 +61,18 @@ text are dropped.
 
 A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` on the local runner, whatever terminal
 `runtree-tui` runs in.
+
+## The details
+
+Tab goes through what is known about the selected node, in the place of its terminal: the terminal, the properties, the
+log, the description, the variables (`vars`) and the environment variables (`envs`) that it sets, as the
+[tabs of the GUI](gui.md#the-selected-node). `1`-`6` choose one of them at once.
+
+- The tab stays when you select another node, so you can go through the tree and compare e.g. the properties.
+- The properties show what is important, `a` shows all of them.
+- The log has the [events](logging.md#events) of the node and the nodes below it. It follows its end until you scroll
+  up with PgUp; scroll down to the end to follow it again.
+- Esc goes back to the terminal, and Enter types into it.
 
 ## The search and the lists
 
@@ -104,8 +117,6 @@ The messages of the log would be written over the screen, so they are printed wh
 
 ## What is missing
 
-- The log, description, variable and environment tabs of the GUI; the properties of a node that
-  has a terminal.
 - The mouse. The selection of text is the one of the terminal that you use.
 - A few rare sequences in the terminals: the insert mode (`ESC [ 4 h`) and the second character set (SO and SI). When the
   window gets narrower, the long lines that are already there are cut, not wrapped.

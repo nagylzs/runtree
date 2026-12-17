@@ -2,11 +2,10 @@ package gtkui
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/nagylzs/runtree/internal/nodeview"
 	"github.com/nagylzs/runtree/internal/rt"
 )
 
@@ -45,15 +44,9 @@ func (d *NodeFrameEnvs) updateGUI() {
 	}
 
 	node.RLockTree("NodeFrameEnvs.UpdateGUI")
-	envs := maps.Clone(node.Calculated.Envs)
+	items := nodeview.Assignments(node.Calculated.Envs)
 	node.RUnlockTree()
 
-	items := make([]string, 0, len(envs))
-	keys := slices.Collect(maps.Keys(envs))
-	slices.Sort(keys)
-	for _, k := range keys {
-		items = append(items, fmt.Sprintf(`%s="%s"`, k, envs[k]))
-	}
 	buffer := d.TextView.Buffer()
 	buffer.SetText(strings.Join(items, "\n"))
 

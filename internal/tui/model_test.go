@@ -69,6 +69,7 @@ var testKeys = map[string]tea.KeyPressMsg{
 	"home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd}, "enter": {Code: tea.KeyEnter}, "esc": {Code: tea.KeyEscape},
 	"space": {Code: tea.KeySpace, Text: " "}, "pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown},
 	"shift+pgup": {Code: tea.KeyPgUp, Mod: tea.ModShift}, "backspace": {Code: tea.KeyBackspace},
+	"tab": {Code: tea.KeyTab}, "shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift},
 	"ctrl+g": {Code: 'g', Mod: tea.ModCtrl}, "ctrl+c": {Code: 'c', Mod: tea.ModCtrl},
 }
 
@@ -648,6 +649,14 @@ func TestPaste(t *testing.T) {
 	if !strings.Contains(got, "32 line(s)") || !strings.Contains(got, "  echo [201~1") || !strings.Contains(got, "more lines") {
 		t.Errorf("the dialog:\n%s", got)
 	}
+	for _, size := range [][2]int{{45, 10}, {45, 7}, {30, 6}} { // the keys are always there
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		if got := strings.Join(screen(t, m), "\n"); !strings.Contains(got, "y paste   Esc cancel") ||
+			!strings.Contains(got, "32 line(s)") || !strings.Contains(got, "more lines") {
+			t.Errorf("the dialog in %v:\n%s", size, got)
+		}
+	}
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 12})
 	m.Update(tea.PasteMsg{Content: "another"})
 	press(t, m, "enter", "q")
 	if _, ok := m.dialog.(*pasteDialog); !ok {
@@ -658,7 +667,7 @@ func TestPaste(t *testing.T) {
 		t.Error("Esc did not go back to the terminal")
 	}
 	m.Update(tea.PasteMsg{Content: "a\nb\n"})
-	press(t, m, "y")
+	press(t, m, "Y")
 	if m.dialog != nil {
 		t.Error("the dialog is open")
 	}
@@ -700,6 +709,13 @@ func (p *typedInput) wait(t *testing.T, want string) {
 }
 
 func TestHelp(t *testing.T) {
+	for w := 60; w < 200; w++ { // the mark and the name of a status are not in two rows
+		m := newTestModel(t, testTree, w, 80)
+		press(t, m, "?")
+		if got := strings.Join(screen(t, m), "\n"); !strings.Contains(got, "!\u00a0Paused") {
+			t.Fatalf("%d columns:\n%s", w, got)
+		}
+	}
 	m := newTestModel(t, testTree, 100, 10)
 	press(t, m, "?")
 	first := strings.Join(screen(t, m), "\n")

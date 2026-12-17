@@ -272,11 +272,12 @@ for the gaps below.
 1. Done: `internal/nodeview`, the logic of the GUI that the TUI needs too.
 2. Done: the first version, `runtree-tui` (docs/tui.md, `internal/tui`, `internal/vterm`): the tree, the terminal, the
    operations, a key that moves the focus between them, quitting with a confirmation.
-3. Done: the search, the lists by status, the question before pasting several lines (tested only on Linux; the program
-   before them on macOS and Windows 11 too). To test on Windows: pasting several lines into cmd and PowerShell gives one
-   Enter for each line break (CR LF gave two), and the line printed after quitting.
-4. Next: the log, the properties of a node with a terminal, the mouse. Try it in a Windows Terminal window, and add it to
-   the Homebrew formula.
+3. Done: the search, the lists by status, the question before pasting several lines. Tested on macOS and Windows 11.
+4. Done: the details of a node (properties, log, description, vars, envs), tested only on Linux.
+5. Next: the mouse, the Homebrew formula.
+6. Later: themes, configurable, or at least two predefined ones with a high contrast, for dark and for light backgrounds.
+   Now one set of colors has to work on both (`style.go`). The theme could be an option (like `--appearance` of the
+   GUI), or come from the background color that the terminal tells (OSC 11; not tested yet if it works on Windows).
 
 What the prototype found:
 
@@ -292,8 +293,8 @@ What the prototype found:
 * the local nodes get `TERM=xterm-256color` (`runner.SetEnv`), not the one of the outer terminal (e.g. tmux).
 * Windows: experimental until Bubble Tea's input library is fixed: every press of Shift, AltGr or Ctrl arrives as
   Ctrl+Space (github.com/charmbracelet/ultraviolet, pull request 184, open since 2026-09-09; a build with the same fix
-  worked). Until then runtree-tui ignores Ctrl+Space on Windows (`ignoredKey`). ConPTY wraps its screen again and repaints it when the window gets narrower, so some lines are lost. Not
-  tested: a real Windows Terminal window.
+  worked). Until then runtree-tui ignores Ctrl+Space on Windows (`ignoredKey`). ConPTY wraps its screen
+  again and repaints it when the window gets narrower, so some lines are lost. It works in a real Windows Terminal window.
 * quitting took 12-22 s with an idle shell or vim, they ignore SIGINT (and some SIGTERM): the status line shows what it waits for. Maybe
   the runner should send SIGHUP too, as a closed terminal does (for the GUI too).
 * cvt and Bubble Tea v2 need Go 1.26.

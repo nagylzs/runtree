@@ -27,7 +27,7 @@ func (m *model) View() tea.View {
 	var cursor *vterm.Cursor
 	var node []string
 	x := 0
-	if m.split() || m.inTerm || m.dialog != nil {
+	if m.split() || m.inTerm || m.dialog != nil || m.detail.tab != tabTerminal {
 		w, _ := m.terminalSize()
 		node, cursor = m.nodeRows(w, h)
 	}
@@ -118,7 +118,7 @@ func (m *model) nodeRows(w, h int) ([]string, *vterm.Cursor) {
 	r := nodeview.NewRow(n)
 	term := m.terms.get(n)
 	right := ""
-	if term != nil {
+	if term != nil && m.detail.tab == tabTerminal {
 		if s := term.Scrolled(); s > 0 {
 			right = styleMessage.Render(fmt.Sprintf("↑ %d lines back", s))
 		}
@@ -126,7 +126,7 @@ func (m *model) nodeRows(w, h int) ([]string, *vterm.Cursor) {
 	status := statusStyle(n.Status).Render(statusMarks[n.Status] + " " + oneLine(r.StatusText))
 	rows := []string{
 		split(styleTitle.Render(oneLine(r.Title))+" "+styleDim.Render(r.TypeName), right, w),
-		split(status, r.Elapsed, w),
+		underline(split(status, r.Elapsed, w)), // the line between the header and the terminal
 	}
 
 	var content []string
@@ -138,13 +138,15 @@ func (m *model) nodeRows(w, h int) ([]string, *vterm.Cursor) {
 		m.tree.RUnlock()
 		content = m.dialog.view(m, w, room)
 		m.tree.RLock("tui view")
+	case m.detail.tab != tabTerminal:
+		content = m.detail.view(n, w, room)
 	case term != nil && n.StartError == "":
 		content, cursor = term.View(room)
 		if !m.inTerm {
 			cursor = nil
 		}
 	default:
-		content = propertyRows(n, w)
+		content = propertyRows(n, w, false)
 	}
 	for i := range room {
 		row := ""
@@ -156,14 +158,17 @@ func (m *model) nodeRows(w, h int) ([]string, *vterm.Cursor) {
 	return rows[:min(len(rows), h)], cursor
 }
 
-// propertyRows shows the properties of a node that has no terminal
-func propertyRows(n *rt.Node, w int) []string {
-	const nameWidth = 14
+// propertyRows shows the properties of a node, with showAll the details too
+func propertyRows(n *rt.Node, w int, showAll bool) []string {
+	nameWidth := 14
+	if showAll {
+		nameWidth = 18 // "Children on error"
+	}
 	var rows []string
 	values := nodeview.PropertyValues(n, time.Now())
 	for _, p := range nodeview.Properties {
 		v := values[p.ID]
-		if !p.Visible(v, false) {
+		if !p.Visible(v, showAll) {
 			continue
 		}
 		rows = append(rows, named(styleDim.Render(p.Name), strings.ReplaceAll(v.Text, "\t", " "), nameWidth, w)...)
@@ -199,10 +204,15 @@ func (m *model) footer(w int) string {
 		if term := m.terms.get(m.sel); term != nil && term.Closed() {
 			left += "   (the process has exited)"
 		}
+	case m.detail.tab != tabTerminal:
+		left = "Tab next   PgUp PgDn scroll   Esc back   o operations   ? keys"
+		if m.detail.tab == tabProperties {
+			left = "Tab next   a all properties   Esc back   o operations   ? keys"
+		}
 	default:
-		left = "Enter terminal   o operations   / search   v lists   ? keys   q quit"
+		left = "Enter terminal   Tab details   o operations   / search   v lists   ? keys   q quit"
 		if !m.nav.wholeTree() {
-			left = "Esc back to the tree   Enter terminal   o operations   ? keys   q quit"
+			left = "Esc back to the tree   Enter terminal   Tab details   o operations   ? keys   q quit"
 		}
 	}
 

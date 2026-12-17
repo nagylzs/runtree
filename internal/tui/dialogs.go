@@ -294,7 +294,7 @@ type pasteDialog struct {
 
 func (d *pasteDialog) key(_ *model, k string) (dialog, tea.Cmd) {
 	switch k {
-	case "y":
+	case "y", "Y": // with CapsLock too
 		d.term.ScrollToEnd()
 		d.term.Paste(d.text)
 		return nil, nil
@@ -309,7 +309,12 @@ func (d *pasteDialog) view(_ *model, w, h int) []string {
 	rows := append([]string{styleTitle.Render("Confirm paste"), ""}, wrap(fmt.Sprintf("The text to paste has %d line(s). "+
 		"Pasting it into a shell can run commands, immediately or when the running command finishes.", len(lines)), w)...)
 	rows = append(rows, "")
-	room := max(h-len(rows)-2, 1) // for the text
+	end := []string{"", "y paste   Esc cancel"}
+	if h-len(rows)-len(end) < 2 { // in a small window the keys and the text are more important
+		rows = []string{styleTitle.Render(ansi.Truncate(fmt.Sprintf("Confirm paste: %d line(s)", len(lines)), w, "…"))}
+		end = end[1:]
+	}
+	room := max(h-len(rows)-len(end), 1) // for the text
 	for i, line := range lines {
 		if i == room-1 && len(lines) > room {
 			rows = append(rows, styleDim.Render(fmt.Sprintf("... and %d more lines", len(lines)-i)))
@@ -317,7 +322,7 @@ func (d *pasteDialog) view(_ *model, w, h int) []string {
 		}
 		rows = append(rows, "  "+ansi.Truncate(strings.ReplaceAll(line, "\t", "    "), max(w-2, 1), "…"))
 	}
-	return append(rows, "", styleDim.Render("y paste   Esc cancel"))
+	return append(rows, end...)
 }
 
 // helpDialog lists the keys, it can be scrolled in a small window
@@ -344,11 +349,13 @@ func (d *helpDialog) view(m *model, w, h int) []string {
 		{"Enter  " + focus, "type into the terminal of the node"},
 		{focus, "leave the terminal (the other keys go to the process)"},
 		{"o  Space", "the operations of the node"},
+		{"Tab  1-6", "terminal, properties, log, description, vars, envs"},
+		{"a", "show all the properties, or the important ones"},
 		{"/", "search the nodes: word -word \"two words\""},
 		{"!  x", "list the paused, the failed nodes"},
 		{"v", "all the lists"},
-		{"Esc", "back to the whole tree"},
-		{"PgUp PgDn", "scroll the terminal (with Shift while typing into it)"},
+		{"Esc", "back to the terminal, then to the whole tree"},
+		{"PgUp PgDn", "scroll the terminal or the tab (with Shift while typing into it)"},
 		{"z", "show one thing at a time: the tree, or the terminal"},
 		{"q  Ctrl+C", "quit"},
 	} {
@@ -356,7 +363,7 @@ func (d *helpDialog) view(m *model, w, h int) []string {
 	}
 	var marks []string
 	for st := rt.StatusWaiting; st <= rt.StatusPaused; st++ {
-		marks = append(marks, statusStyle(st).Render(statusMarks[st]+" "+rt.StatusName(st)))
+		marks = append(marks, statusStyle(st).Render(statusMarks[st]+"\u00a0"+rt.StatusName(st)))
 	}
 	rows = append(append(rows, ""), wrap(strings.Join(marks, "  "), w)...)
 	room := max(h-3, 1)
