@@ -108,28 +108,40 @@ func Run(args config.TUICLIArgs, fileArg string) int {
 	}
 	tree.RLock("tui summary")
 	defer tree.RUnlock()
-	_, _ = fmt.Fprintln(os.Stderr, summary(tree))
+	_, _ = fmt.Fprintln(os.Stderr, summary(tree, m.stopped))
 	if args.ExitOnFinish {
 		return app.FinishExitCode(tree.Root.Status)
 	}
 	return 0
 }
 
-// summary tells how the run ended, e.g. "Deploy: not finished (3 failed, 1 paused)". The processes have exited, so it does
-// not tell the status of an unfinished root (it may be Running). It must be called with the tree locked.
-func summary(tree *rt.Tree) string {
+// summary tells how the run ended, e.g. "Deploy: not finished (3 failed, 1 paused, 2 stopped by quitting)". The processes
+// have exited, so it does not tell the status of an unfinished root (it may be Running). The nodes in stopped ran when
+// runtree-tui started to quit: they are counted as stopped, not as failed, unless they succeeded anyway. It must be called with the
+// tree locked.
+func summary(tree *rt.Tree, stopped []*rt.Node) string {
+	counts := tree.UnfinishedRunCounts(true)
+	quit := 0
+	for _, n := range stopped {
+		if n.Status != rt.StatusSuccess && counts[n.Status] > 0 {
+			counts[n.Status]--
+			quit++
+		}
+	}
 	s := oneLine(tree.Root.DisplayLabel()) + ": "
-	if rt.StatusFinished(tree.Root.Status) {
+	if rt.StatusFinished(tree.Root.Status) && quit == 0 {
 		s += rt.StatusName(tree.Root.Status)
 	} else {
 		s += "not finished"
 	}
-	counts := tree.UnfinishedRunCounts(true)
 	var parts []string
 	for st := rt.StatusWaiting; st <= rt.StatusPaused; st++ {
 		if n := counts[st]; n > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", n, strings.ToLower(rt.StatusName(st))))
 		}
+	}
+	if quit > 0 {
+		parts = append(parts, fmt.Sprintf("%d stopped by quitting", quit))
 	}
 	if len(parts) > 0 {
 		s += " (" + strings.Join(parts, ", ") + ")"

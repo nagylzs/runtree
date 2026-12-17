@@ -475,10 +475,14 @@ func TestMenuDetail(t *testing.T) {
 func TestSummary(t *testing.T) {
 	m := newTestModel(t, testTree, 100, 10)
 	m.tree.RLock("test")
-	got := summary(m.tree)
+	got := summary(m.tree, nil)
+	stopped := summary(m.tree, []*rt.Node{node(t, m, "db"), node(t, m, "gate")})
 	m.tree.RUnlock()
 	if want := "Deploy: not finished (3 waiting, 1 frozen)"; got != want {
 		t.Errorf("%q, want %q", got, want)
+	}
+	if want := "Deploy: not finished (2 waiting, 2 stopped by quitting)"; stopped != want {
+		t.Errorf("%q, want %q", stopped, want)
 	}
 	root := m.tree.Root
 	root.LockTree("test")
@@ -486,7 +490,7 @@ func TestSummary(t *testing.T) {
 	if _, err := root.PerformOp(rt.OpSkip, true, true, true, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := summary(m.tree), "Deploy: "+rt.StatusName(root.Status); got != want {
+	if got, want := summary(m.tree, m.tree.Nodes), "Deploy: "+rt.StatusName(root.Status); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 }

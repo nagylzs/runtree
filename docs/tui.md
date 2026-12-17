@@ -98,7 +98,8 @@ for all the nodes below it, like the **All** button of the GUI. When Re-run or R
 
 When there are unfinished nodes, `q` asks for the result of an addition, so that you do not quit by accident. Then the
 running processes are terminated as in the [GUI](gui.md#closing-runtree): SIGINT, SIGTERM after 10 seconds, SIGKILL after
-10 more. The status line shows which ones it waits for.
+10 more. The status line shows which ones it waits for. The last line in the terminal tells how the run ended, e.g.
+`Deploy: not finished (2 failed, 1 paused, 3 stopped by quitting)`: the last ones ran when you quit.
 
 | Signal | What it does |
 |--------|--------------|

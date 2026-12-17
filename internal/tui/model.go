@@ -57,6 +57,7 @@ type model struct {
 	dialog dialog
 
 	stopping bool
+	stopped  []*rt.Node // their processes ran when runtree-tui started to quit
 	exitCode int
 
 	changed  chan struct{}
@@ -394,6 +395,9 @@ func (m *model) stop(code int) tea.Cmd {
 		return nil
 	}
 	m.stopping, m.exitCode, m.exitIn = true, code, -1
+	m.tree.RLock("tui stop")
+	m.stopped = m.runningNodes()
+	m.tree.RUnlock()
 	return func() tea.Msg {
 		app.StopRunning(m.tree)
 		return stoppedMsg{}
@@ -419,13 +423,22 @@ func (m *model) tickExit() tea.Cmd {
 // running returns the labels of the nodes whose process runs. It must be called with the tree locked.
 func (m *model) running() []string {
 	var labels []string
-	for _, n := range m.tree.Nodes {
-		if n.Type == rt.TypeRun && rt.StatusActive(n.Status) {
-			labels = append(labels, oneLine(n.DisplayLabel()))
-		}
+	for _, n := range m.runningNodes() {
+		labels = append(labels, oneLine(n.DisplayLabel()))
 	}
 	slices.Sort(labels)
 	return labels
+}
+
+// runningNodes returns the nodes whose process runs. It must be called with the tree locked.
+func (m *model) runningNodes() []*rt.Node {
+	var nodes []*rt.Node
+	for _, n := range m.tree.Nodes {
+		if n.Type == rt.TypeRun && rt.StatusActive(n.Status) {
+			nodes = append(nodes, n)
+		}
+	}
+	return nodes
 }
 
 // keyLabel is the name of a key for the user, e.g. Ctrl+G
