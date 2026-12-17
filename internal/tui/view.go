@@ -182,18 +182,21 @@ func propertyRows(n *rt.Node, w int, showAll bool) []string {
 	return rows
 }
 
-// footer is the status line: a message or the keys, and the number of the nodes that may need the user
+// footer is the status line: a message or the menu (see bar), and the number of the nodes that may need the user
 func (m *model) footer(w int) string {
+	var attention []string
+	for _, c := range m.attention() {
+		attention = append(attention, c.text)
+	}
+	right := strings.Join(attention, attentionSpace)
+	room := w - ansi.StringWidth(right) - 1
+
 	var left string
+	m.barShown = nil
 	message := m.currentMessage()
-	focus := keyLabel(m.focusKey)
 	switch {
 	case m.stopping:
-		text := "Stopping, closing the connections" // the clients wait for the end of the output
-		if running := m.running(); len(running) > 0 {
-			text = "Stopping, waiting for: " + strings.Join(running, ", ")
-		}
-		left = styleMessage.Render(text)
+		left = styleMessage.Render(m.stoppingText())
 	case m.exitIn >= 0:
 		left = styleMessage.Render(fmt.Sprintf("The tree finished: %s. runtree-tui exits in %d seconds, press a key to stay",
 			rt.StatusName(m.tree.Root.Status), m.exitIn))
@@ -206,27 +209,15 @@ func (m *model) footer(w int) string {
 			left = "/" + m.nav.search + "█  " + nodeview.FoundText(found(m.visibleLines()))
 		}
 	case m.inTerm:
-		left = styleSelected.Render(" TERMINAL ") + " " + focus + " back to the tree"
-		if term := m.terms.get(m.sel); term != nil && term.Closed() {
-			left = styleSelected.Render(" EXITED ") + " Esc back to the tree"
+		badge := " TERMINAL "
+		if m.terms.exited(m.sel) {
+			badge = " EXITED "
 		}
-	case m.detail.tab != tabTerminal:
-		left = "Tab next   PgUp PgDn scroll   Esc back   o operations   ? keys"
-		if m.detail.tab == tabProperties {
-			left = "Tab next   a all properties   Esc back   o operations   ? keys"
-		}
+		left = styleSelected.Render(badge) + " " + m.bar(len(badge)+1, room-len(badge)-1)
 	default:
-		left = "Enter terminal   Tab details   o operations   / search   v lists   ? keys   q quit"
-		if !m.nav.wholeTree() {
-			left = "Esc back to the tree   Enter terminal   Tab details   o operations   ? keys   q quit"
-		}
+		left = m.bar(0, room)
 	}
-
-	var attention []string
-	for _, c := range m.attention() {
-		attention = append(attention, c.text)
-	}
-	return split(left, strings.Join(attention, attentionSpace), w)
+	return split(left, right, w)
 }
 
 // attention counts the failed and the paused nodes, see nodeview.AttentionModes. It must be called with the tree locked.

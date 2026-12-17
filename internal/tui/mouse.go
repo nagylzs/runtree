@@ -17,6 +17,9 @@ type clicker interface {
 
 // mouse handles a mouse event. A click into the terminal goes to the process when it uses the mouse.
 func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
+	if m.noMouse {
+		return nil // it was on its way when the mouse was turned off
+	}
 	e := msg.Mouse()
 	if m.drag != nil { // a button was pressed in a terminal: the process gets everything until it is released
 		switch msg.(type) {
@@ -53,7 +56,7 @@ func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
 		}
 	case e.Y >= m.h-footerRows && m.h > footerRows:
 		if isClick && e.Button == tea.MouseLeft {
-			m.clickFooter(e.X)
+			return m.clickFooter(e.X)
 		}
 	case inTree && isWheel:
 		m.nav.scroll(wheelDirection(e.Button) * wheelRows)
@@ -110,8 +113,14 @@ func (m *model) clickTree(x, y int) {
 	}
 }
 
-// clickFooter opens the list of the number that was clicked, e.g. the failed nodes
-func (m *model) clickFooter(x int) {
+// clickFooter does what an item of the menu does, or opens the list of a number, e.g. of the failed nodes (the second
+// click goes back to the tree)
+func (m *model) clickFooter(x int) tea.Cmd {
+	for _, it := range m.barShown {
+		if x >= it.from && x < it.to {
+			return it.run(m)
+		}
+	}
 	m.tree.RLock("tui click")
 	counts := m.attention()
 	m.tree.RUnlock()
@@ -124,11 +133,12 @@ func (m *model) clickFooter(x int) {
 		end := start + ansi.StringWidth(c.text)
 		if x >= start && x < end {
 			m.inTerm, m.nav.searching = false, false
-			m.setView(c.mode, m.nav.search)
-			return
+			m.toggleList(c.mode)
+			return nil
 		}
 		start = end + len(attentionSpace)
 	}
+	return nil
 }
 
 // mouseInTerminal handles a click or the wheel in the pane of the terminal
@@ -201,9 +211,9 @@ func (m *model) treePaneWidth() int {
 func (m *model) toggleMouse() {
 	m.noMouse = !m.noMouse
 	if m.noMouse {
-		m.show("The mouse selects text now, as without runtree-tui. Press m to use it here again")
+		m.show("The mouse selects text now (in Windows Terminal: Alt+drag for a rectangle). m: use it here again")
 	} else {
-		m.show("The mouse works in runtree-tui. Most terminals select text with it while you hold Shift")
+		m.show("The mouse works here. Shift+drag selects text (in Windows Terminal Shift+Alt+drag: a rectangle)")
 	}
 }
 

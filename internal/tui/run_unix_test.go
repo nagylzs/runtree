@@ -93,7 +93,7 @@ tree:
 	wait("got [qű] on xterm-256color")
 	wait("✗ 1 failed")
 	term.SendKey(vterm.Key{Code: 'g', Mod: tea.ModCtrl})
-	wait("q quit")
+	wait("? Keys")
 	typeText("q")
 	s := wait("how much is")
 	var a, b int

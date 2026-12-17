@@ -215,6 +215,10 @@ func TestOneThingAtATime(t *testing.T) {
 	if w, h := m.terminalSize(); w != 120 || h != 7 {
 		t.Errorf("the zoomed terminal is %dx%d", w, h)
 	}
+	if !m.inTerm { // z goes into the terminal
+		t.Error("the terminal has no focus")
+	}
+	press(t, m, "ctrl+g")
 	if got := strings.Join(screen(t, m), "\n"); !strings.Contains(got, "Frozen") { // the status is in the rows too
 		t.Errorf("the zoomed tree:\n%s", got)
 	}
@@ -262,7 +266,7 @@ func TestTerminalFocus(t *testing.T) {
 		}
 		_ = term.Close()
 	}
-	if last := screen(t, m)[9]; !strings.Contains(last, "EXITED  Esc back") || strings.Contains(last, "TERMINAL") {
+	if last := screen(t, m)[9]; !strings.Contains(last, "EXITED  Esc Tree") || strings.Contains(last, "TERMINAL") {
 		t.Errorf("status line after the exit: %q", last)
 	}
 	press(t, m, "pgup") // nothing else needs it now
@@ -286,9 +290,20 @@ func TestEscInTerminal(t *testing.T) {
 	if !m.inTerm {
 		t.Fatal("Esc left the terminal of a running process")
 	}
-	_ = term.Close()
+	// the terminal is closed only later
+	m.terms.ProcStateChanged(m.sel, runner.ProcState{Pid: 1})
+	if m.terms.exited(m.sel) {
+		t.Error("the process runs")
+	}
+	m.terms.ProcStateChanged(m.sel, runner.ProcState{Pid: 1, Exited: true, ExitCode: 3})
+	if last := screen(t, m)[9]; !strings.Contains(last, "EXITED") {
+		t.Errorf("status line: %q", last)
+	}
 	if press(t, m, "esc"); m.inTerm || m.sel.Id != "db" {
 		t.Errorf("after the exit: in the terminal %v, %s is selected", m.inTerm, m.sel.Id)
+	}
+	if addTerminal(m, m.sel, "$ "); m.terms.exited(m.sel) {
+		t.Error("the new process has exited too")
 	}
 }
 
@@ -462,6 +477,18 @@ func TestStoppingText(t *testing.T) {
 	m.stopping = true
 	if last := screen(t, m)[9]; !strings.Contains(last, "closing the connections") {
 		t.Errorf("status line: %q", last)
+	}
+	m.tree.Lock("test")
+	node(t, m, "db").Status = rt.StatusRunning
+	m.tree.UnLock()
+	m.stopSince = time.Now().Add(-7*time.Second - spinInterval)
+	last := screen(t, m)[9]
+	if !strings.Contains(last, "Stopping (7 s), waiting for: Database") {
+		t.Errorf("status line: %q", last)
+	}
+	m.stopSince = m.stopSince.Add(-spinInterval)
+	if next := screen(t, m)[9]; next == last {
+		t.Errorf("it does not move: %q", next)
 	}
 }
 
@@ -750,5 +777,20 @@ func TestHelp(t *testing.T) {
 	press(t, m, "esc")
 	if m.dialog != nil {
 		t.Error("the help is open")
+	}
+}
+
+// The question can be read and answered in a low window too
+func TestQuitInSmallWindow(t *testing.T) {
+	for h := 8; h < 24; h++ {
+		m := newTestModel(t, testTree, 60, h)
+		press(t, m, "q")
+		got := strings.Join(screen(t, m), "\n")
+		for _, want := range []string{"Quit", "how much is", "> █", "Esc stay"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%d rows, no %q:\n%s", h, want, got)
+				break
+			}
+		}
 	}
 }

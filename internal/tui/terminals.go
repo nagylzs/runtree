@@ -23,11 +23,12 @@ type terminals struct {
 	lock   sync.Mutex
 	size   runner.WinSize // of the terminal area
 	byNode map[*rt.Node]*vterm.Terminal
+	ended  map[*rt.Node]*vterm.Terminal // the process of this terminal has exited
 }
 
 func newTerminals(wake func(), show func(message string)) *terminals {
 	return &terminals{wake: wake, show: show, size: runner.WinSize{Cols: 80, Rows: 24},
-		byNode: make(map[*rt.Node]*vterm.Terminal)}
+		byNode: make(map[*rt.Node]*vterm.Terminal), ended: make(map[*rt.Node]*vterm.Terminal)}
 }
 
 // get returns the terminal of a node, or nil when it was not started
@@ -35,6 +36,15 @@ func (t *terminals) get(n *rt.Node) *vterm.Terminal {
 	t.lock.Lock()
 	defer t.lock.Unlock()
 	return t.byNode[n]
+}
+
+// exited tells if the process in the terminal of a node has exited. The terminal is closed only some seconds later, when
+// the runner has sent the rest of the output.
+func (t *terminals) exited(n *rt.Node) bool {
+	t.lock.Lock()
+	defer t.lock.Unlock()
+	term := t.byNode[n]
+	return term != nil && (t.ended[n] == term || term.Closed())
 }
 
 // resize changes the size of all the terminals, also of the ones that are not shown: the programs have the right size
@@ -76,8 +86,16 @@ func (t *terminals) AfterPtyStarted(n *rt.Node) {
 	t.wake()
 }
 
-func (t *terminals) ProcStateChanged(*rt.Node, runner.ProcState) { t.wake() }
-func (t *terminals) OnNodeChanged(*rt.Node, rt.Status, bool)     { t.wake() }
+func (t *terminals) ProcStateChanged(n *rt.Node, ps runner.ProcState) {
+	if !ps.Alive() {
+		t.lock.Lock()
+		t.ended[n] = t.byNode[n]
+		t.lock.Unlock()
+	}
+	t.wake()
+}
+
+func (t *terminals) OnNodeChanged(*rt.Node, rt.Status, bool) { t.wake() }
 
 func (t *terminals) OnClientError(_ bool, _ *rt.Node, e runner.Error) { t.show(e.Message) }
 func (t *terminals) OnInternalError(message string)                   { t.show(message) }

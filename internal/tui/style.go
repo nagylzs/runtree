@@ -14,7 +14,8 @@ var (
 	styleTitle    = lipgloss.NewStyle().Bold(true)
 	styleDim      = lipgloss.NewStyle().Foreground(lipgloss.Color("244"))
 	styleSelected = lipgloss.NewStyle().Reverse(true)
-	styleOther    = styleDim.Reverse(true) // the selected node, when the tree has no focus
+	styleOther    = styleDim.Reverse(true)                                                                // the selected node, when the tree has no focus
+	styleBar      = lipgloss.NewStyle().Foreground(lipgloss.Color("16")).Background(lipgloss.Color("37")) // see bar; not from the theme
 	styleMessage  = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
 )
 

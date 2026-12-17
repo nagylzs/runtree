@@ -24,6 +24,7 @@ const (
 
 	redrawInterval = 30 * time.Millisecond // at most, while the output is written
 	messageTime    = 6 * time.Second
+	spinInterval   = 200 * time.Millisecond // of the animation while it quits
 )
 
 // The messages of the main loop
@@ -33,6 +34,7 @@ type (
 	quitMsg    struct{}           // quit, with a confirmation when there are unfinished nodes
 	stopMsg    struct{ code int } // quit without a confirmation
 	stoppedMsg struct{}           // the processes have exited
+	spinMsg    struct{}           // the next step of the animation while it quits
 )
 
 // model is the state of the screen. It is used only by the main loop of Bubble Tea, except for the methods wake and
@@ -58,9 +60,12 @@ type model struct {
 	zoom    bool            // one thing at a time, see minSplitWidth
 	dialog  dialog
 
-	stopping bool
-	stopped  []*rt.Node // their processes ran when runtree-tui started to quit
-	exitCode int
+	barShown []barItem // in the status line, for the mouse
+
+	stopping  bool
+	stopSince time.Time
+	stopped   []*rt.Node // their processes ran when runtree-tui started to quit
+	exitCode  int
 
 	changed  chan struct{}
 	lastDraw time.Time
@@ -136,6 +141,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = m.quit()
 	case stopMsg:
 		cmd = m.stop(msg.code)
+	case spinMsg:
+		cmd = spin()
 	case stoppedMsg:
 		cmd = tea.Quit
 	case tea.KeyPressMsg:
@@ -189,14 +196,20 @@ func (m *model) terminalKey(msg tea.KeyPressMsg, k string) {
 	if term == nil {
 		return
 	}
-	if k == "esc" && term.Closed() {
+	if m.terms.exited(m.sel) {
 		// The other keys still do nothing: the ones that come too late must not be commands of the tree.
-		m.focusTerminal(false)
-		return
+		switch k {
+		case "esc":
+			m.focusTerminal(false)
+			return
+		case "s":
+			m.saveTerminal()
+			return
+		}
 	}
 	if k = strings.TrimPrefix(k, "shift+"); k == "pgup" || k == "pgdown" {
 		// without Shift too, when the process does not need it anymore
-		if msg.Mod.Contains(tea.ModShift) || term.Closed() {
+		if msg.Mod.Contains(tea.ModShift) || m.terms.exited(m.sel) {
 			m.scroll(k)
 			return
 		}
@@ -205,10 +218,21 @@ func (m *model) terminalKey(msg tea.KeyPressMsg, k string) {
 	term.SendKey(vterm.Key(msg))
 }
 
+// saveTerminal asks where to save the text of the terminal
+func (m *model) saveTerminal() {
+	if term := m.terms.get(m.sel); term != nil {
+		m.dialog = newSaveDialog(term, m.sel.DisplayLabel(), time.Now())
+	}
+}
+
 // paste pastes a text into the terminal, or into the search. Text with line breaks must be confirmed: pasted into a
 // shell, it can run commands.
 func (m *model) paste(text string) {
 	text = vterm.CleanPaste(text)
+	if d, ok := m.dialog.(*saveDialog); ok {
+		d.paste(text)
+		return
+	}
 	if m.dialog != nil || text == "" {
 		return
 	}
@@ -218,7 +242,7 @@ func (m *model) paste(text string) {
 		return
 	}
 	term := m.terms.get(m.sel)
-	if !m.inTerm || term == nil || term.Closed() {
+	if !m.inTerm || term == nil || m.terms.exited(m.sel) {
 		return
 	}
 	if strings.Contains(text, "\r") {
@@ -313,8 +337,7 @@ func (m *model) treeKey(k string) tea.Cmd {
 			m.show("There are no operations for this node now")
 		}
 	case "z":
-		m.zoom = !m.zoom
-		m.resizeTerminals()
+		m.toggleZoom()
 	case "m":
 		m.toggleMouse()
 	case "?", "f1":
@@ -333,6 +356,16 @@ func (m *model) focusTerminal(on bool) {
 	m.inTerm = on
 	if on {
 		m.detail.tab = tabTerminal
+	}
+}
+
+// toggleZoom shows the selected node in the whole window, or the tree next to it again. The tree is shown in the whole
+// window when the focus goes back to it.
+func (m *model) toggleZoom() {
+	m.zoom = !m.zoom
+	m.resizeTerminals()
+	if m.zoom && m.detail.tab == tabTerminal && m.terms.get(m.sel) != nil {
+		m.focusTerminal(true)
 	}
 }
 
@@ -410,14 +443,14 @@ func (m *model) stop(code int) tea.Cmd {
 	if m.stopping {
 		return nil
 	}
-	m.stopping, m.exitCode, m.exitIn = true, code, -1
+	m.stopping, m.stopSince, m.exitCode, m.exitIn = true, time.Now(), code, -1
 	m.tree.RLock("tui stop")
 	m.stopped = m.runningNodes()
 	m.tree.RUnlock()
-	return func() tea.Msg {
+	return tea.Batch(spin(), func() tea.Msg {
 		app.StopRunning(m.tree)
 		return stoppedMsg{}
-	}
+	})
 }
 
 // tickExit counts the seconds until the exit with --exit-on-finish

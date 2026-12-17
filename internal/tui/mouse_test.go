@@ -72,6 +72,9 @@ func TestMouseInTree(t *testing.T) {
 	if m.View().MouseMode != tea.MouseModeNone {
 		t.Error("the m key did not turn it off")
 	}
+	if click(m, x, y); m.sel.Id != "web" {
+		t.Error("a click while the mouse is turned off")
+	}
 	press(t, m, "m")
 	if m.View().MouseMode == tea.MouseModeNone {
 		t.Error("the m key did not turn it on")
@@ -195,7 +198,10 @@ func TestMouseInFooter(t *testing.T) {
 		if got := treeRows(t, m); !strings.HasPrefix(got, want) {
 			t.Errorf("after a click on %q:\n%s", text, got)
 		}
-		press(t, m, "esc")
+		click(m, x, y)
+		if !m.nav.wholeTree() {
+			t.Errorf("the second click on %q did not go back", text)
+		}
 	}
 	click(m, 50, 11)
 	if !m.nav.wholeTree() {

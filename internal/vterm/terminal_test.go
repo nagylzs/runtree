@@ -327,3 +327,22 @@ func TestEmulatorPanic(t *testing.T) {
 		t.Error("the terminal is not closed")
 	}
 }
+
+func TestText(t *testing.T) {
+	term, _ := newTerminal(t, 20, 4)
+	write(term, "\x1b[1mone\x1b[0m\r\n\r\n  two  \r\n3\r\n4\r\n5\r\n\r\n")
+	want := "one\n\n  two\n3\n4\n5\n"
+	if got, complete := term.Text(); got != want || !complete {
+		t.Errorf("%q, complete: %v", got, complete)
+	}
+	_ = term.Close()
+	if got, _ := term.Text(); got != want {
+		t.Errorf("after the end: %q", got)
+	}
+
+	term, _ = newTerminal(t, 20, 4)
+	write(term, strings.Repeat("x\r\n", 2*MaxHistory))
+	if got, complete := term.Text(); complete || strings.Count(got, "\n") < MaxHistory {
+		t.Errorf("%d lines, complete: %v", strings.Count(got, "\n"), complete)
+	}
+}

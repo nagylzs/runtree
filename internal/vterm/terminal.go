@@ -48,6 +48,7 @@ type Terminal struct {
 	seq      sequence
 	mouse    mouseModes
 	history  []string // the lines that scrolled off the screen, rendered
+	dropped  bool     // the oldest lines of the history
 	scroll   int      // how many lines the view is scrolled back
 	lastRows []string // the screen after Close
 
@@ -62,7 +63,7 @@ func New(w, h int, onChange func()) *Terminal {
 	t.em.Scrollback().SetSink(t.scrolledOff)
 	t.em.RegisterCsiHandler('J', func(params ansi.Params) bool {
 		if n, _, _ := params.Param(0, 0); n == 3 { // e.g. clear(1)
-			t.history, t.scroll = nil, 0
+			t.history, t.scroll, t.dropped = nil, 0, false
 		}
 		return false // cvt clears the screen
 	})
@@ -90,6 +91,7 @@ func (t *Terminal) scrolledOff(line uv.Line) {
 	const step = MaxHistory / 10
 	if len(t.history) >= MaxHistory+step {
 		t.history = append(make([]string, 0, MaxHistory+step), t.history[step:]...)
+		t.dropped = true
 	}
 	t.history = append(t.history, line.Render())
 	if t.scroll > 0 { // the view stays where it is
@@ -278,6 +280,31 @@ func (t *Terminal) View(h int) ([]string, *Cursor) {
 	}
 	style, blink := t.em.CursorStyle()
 	return rows, &Cursor{X: p.X, Y: p.Y, Shape: int(style), Blink: blink}
+}
+
+// Text returns the history and the screen without styles, every line with a line break. It is not complete when the
+// oldest lines were dropped, see MaxHistory.
+func (t *Terminal) Text() (text string, complete bool) {
+	t.lock.Lock()
+	defer t.lock.Unlock()
+	rows := t.lastRows
+	if t.em != nil {
+		rows = t.rows()
+	}
+	var b strings.Builder
+	empty := 0 // the empty lines at the end are left out
+	for _, part := range [][]string{t.history, rows} {
+		for _, row := range part {
+			row = strings.TrimRight(ansi.Strip(row), " ")
+			if row == "" {
+				empty++
+				continue
+			}
+			b.WriteString(strings.Repeat("\n", empty) + row + "\n")
+			empty = 0
+		}
+	}
+	return b.String(), !t.dropped
 }
 
 // rows renders the screen of the emulator

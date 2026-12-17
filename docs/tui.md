@@ -28,9 +28,9 @@ It is new, and it does not have everything that the [GUI](gui.md) has. See [what
 ## The tree and the terminal
 
 The keys go either to the tree or to the terminal. **Ctrl+G** moves between them; while you are in the terminal, the
-status line shows `TERMINAL`, and every other key goes to the process, Ctrl+C too. When the
-process has exited, the status line shows `EXITED`, and Esc goes back to the tree too. The other keys do nothing then, so
-that a key that comes too late is not a command of the tree.
+status line shows `TERMINAL`, and every other key goes to the process, Ctrl+C too. When the process has exited, the
+status line shows `EXITED`, Esc goes back to the tree too, and `s` [saves the terminal](#saving-a-terminal). The other
+keys do nothing then, so that a key that comes too late is not a command of the tree.
 
 | Key in the tree | What it does |
 |-----------------|--------------|
@@ -47,7 +47,7 @@ that a key that comes too late is not a command of the tree.
 | Esc | back to the terminal from the details, then to the whole tree from a search or a list |
 | PgUp, PgDn | scroll the terminal or the details (while you are in the terminal: Shift+PgUp, Shift+PgDn) |
 | `m` | give the [mouse](#the-mouse) back to your terminal, e.g. to select text; once more: use it here again |
-| `z` | show one thing at a time, the tree or the terminal; windows narrower than 60 columns always work like this |
+| `z` | full screen: the terminal of the node without the tree, or both again. Ctrl+G shows the tree in the whole window; windows narrower than 60 columns always work like this |
 | `?`, F1 | the list of the keys (↑ ↓ scroll it) |
 | `q`, Ctrl+C | quit |
 
@@ -64,6 +64,15 @@ text are dropped.
 A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` on the local runner, whatever terminal
 `runtree-tui` runs in.
 
+## Saving a terminal
+
+After the process has exited, `s` in its terminal saves the text into a file: the screen and the history, without the
+colors. It asks for the name of the file, and offers one with the title of the node and the time, in the directory where
+`runtree-tui` was started. An existing file is never overwritten.
+
+The text is what the terminal shows: lines longer than its width are broken, and only about the last 10000 lines are
+kept. To save the whole output of every node, use [`--log-db`](logging.md).
+
 ## The mouse
 
 - A click selects a node, and one on its arrow (`▸` `▾`) expands or collapses it. The wheel scrolls the tree.
@@ -71,10 +80,15 @@ A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` o
   gets the clicks and the wheel; for the others the wheel scrolls the history of the terminal, or sends the arrow keys
   to a full screen program like `less`.
 - The names of the [details](#the-details), the items of the menus, and the numbers of the failed and the paused nodes
-  in the status line can be clicked too.
+  in the status line can be clicked too (a second click on a number goes back to the tree).
+- The status line is a menu: its items do the same as their keys. In the terminal `Ctrl+G z` means two keys, one after
+  the other: Ctrl+G leaves the terminal, then `z` is a command again.
 
 While `runtree-tui` uses the mouse, most terminals select text only with Shift (Option in some terminals on macOS). `m`
 turns the mouse off and on, and with `--no-mouse` it is off at the start.
+
+In Windows Terminal, Shift+drag selects whole lines of the window, so the tree too; Shift+Alt+drag selects a rectangle,
+e.g. only the terminal, and Shift+right click copies it. After `m` these work without Shift.
 
 ## The details
 
@@ -112,7 +126,7 @@ for all the nodes below it, like the **All** button of the GUI. When Re-run or R
 
 When there are unfinished nodes, `q` asks for the result of an addition, so that you do not quit by accident. Then the
 running processes are terminated as in the [GUI](gui.md#closing-runtree): SIGINT, SIGTERM after 10 seconds, SIGKILL after
-10 more. The status line shows which ones it waits for. The last line in the terminal tells how the run ended, e.g.
+10 more. The status line shows which ones it waits for, and for how long. The last line in the terminal tells how the run ended, e.g.
 `Deploy: not finished (2 failed, 1 paused, 3 stopped by quitting)`: the last ones ran when you quit.
 
 | Signal | What it does |
@@ -133,7 +147,7 @@ The messages of the log would be written over the screen, so they are printed wh
 ## What is missing
 
 - Copying text: the selection is the one of the terminal that you use, so it takes the tree next to the terminal too
-  (to see only the terminal, press `z` in the tree, then Enter).
+  (unless it can select a rectangle, or you press `z` in the tree to see only the terminal).
 - A few rare sequences in the terminals: the insert mode (`ESC [ 4 h`) and the second character set (SO and SI). When the
   window gets narrower, the long lines that are already there are cut, not wrapped.
 - **Windows is experimental.** Ctrl+Space cannot be typed (the input library reports every press of Shift, Ctrl and

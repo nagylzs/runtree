@@ -76,12 +76,12 @@ Five binaries; `runtree`, `runtree-tui`, `runtree-headless` and `rtrunner` share
   `lock` property, `--log-db`, `StopRunning`); `--thaw` is `rt.Tree.ThawGates` (`thaw.go`).
 - `cmd/runtree-tui` → `internal/tui` (Bubble Tea v2): `model.go` (the state, the keys), `navigator.go` (the tree, the
   lists, the search), `detail.go` (the tabs: properties, log, description, vars, envs), `mouse.go`, `view.go`,
-  `dialogs.go`, `terminals.go` (the `TerminalHelper` and the `OutputRecorder` of the tree), `tui.go` (the run, the
-  signals). The main loop waits for the tree lock, so the callbacks of the tree must never wait for it (no
-  `Program.Send`): they only call `model.wake`. `internal/vterm` is the terminal emulator (a wrapper of
-  `charm.land/cvt`): it gets the output, and sends the input with `Client.Type` (`Tree.SetNoTerminal`: no pty socket,
-  no socat). `TestRunInTerminal` runs the whole program in a `vterm`. By hand: in tmux, with `send-keys` and
-  `capture-pane -p`.
+  `bar.go` (the menu in the status line), `save.go` (saves the text of a terminal), `dialogs.go`, `terminals.go` (the
+  `TerminalHelper` and the `OutputRecorder` of the tree), `tui.go` (the run, the signals). The main loop waits for the
+  tree lock, so the callbacks of the tree must never wait for it (no `Program.Send`): they only call `model.wake`.
+  `internal/vterm` is the terminal emulator (a wrapper of `charm.land/cvt`): it gets the output, and sends the input
+  with `Client.Type` (`Tree.SetNoTerminal`: no pty socket, no socat). `TestRunInTerminal` runs the whole program in a
+  `vterm`. By hand: in tmux, with `send-keys` and `capture-pane -p`.
 - `cmd/runtree` → `internal/rt` (tree model + scheduler) + `internal/gtkui` (GTK4 GUI). Each started node opens its
   own `runner.Client` connection; `runner.ParseAddress` parses the `runner` property (`local`, `host:port`,
   `tcp://host:port`, `ssh://[user@]host[:port][/path]`); `runtree --runner` sets the default (`Sources.DefaultRunner`).

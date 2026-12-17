@@ -272,7 +272,7 @@ func (d *quitDialog) key(m *model, k string) (dialog, tea.Cmd) {
 	return d, nil
 }
 
-func (d *quitDialog) view(m *model, w, _ int) []string {
+func (d *quitDialog) view(m *model, w, h int) []string {
 	counts := m.unfinished()
 	rows := []string{styleTitle.Render("Quit runtree-tui"), ""}
 	if len(counts) == 0 {
@@ -283,18 +283,26 @@ func (d *quitDialog) view(m *model, w, _ int) []string {
 		text = "These run nodes are not finished successfully, and the running processes will be terminated."
 	}
 	rows = append(rows, wrap(text, w)...)
+	var short []string
 	for st := rt.StatusWaiting; st <= rt.StatusPaused; st++ {
 		if n := counts[st]; n > 0 {
 			rows = append(rows, fmt.Sprintf("  %4d %s", n, statusStyle(st).Render(rt.StatusName(st))))
+			short = append(short, fmt.Sprintf("%d %s", n, rt.StatusName(st)))
 		}
 	}
 	rows = append(rows, "")
-	rows = append(rows, wrap(fmt.Sprintf("To quit, answer this: how much is %d + %d?", d.a, d.b), w)...)
+	question := wrap(fmt.Sprintf("To quit, answer this: how much is %d + %d?", d.a, d.b), w)
 	input := "> " + d.answer + "█"
 	if d.wrong {
 		input += styleMessage.Render("  Wrong answer, try again")
 	}
-	return append(rows, input, "", styleDim.Render("Enter quit   Esc stay"))
+	question = append(question, input)
+	end := []string{"", styleDim.Render("Enter quit   Esc stay")}
+	if len(rows)+len(question)+len(end) > h { // in a small window the question is more important
+		rows, end = wrap("Quit? Not finished: "+strings.Join(short, ", "), w), end[1:]
+		rows = rows[:min(len(rows), max(h-len(question)-len(end), 0))]
+	}
+	return append(append(rows, question...), end...)
 }
 
 // pasteDialog shows a text with line breaks before it is pasted into a terminal. Enter does not paste it, because the
@@ -360,6 +368,7 @@ func (d *helpDialog) view(m *model, w, h int) []string {
 		{"← →  h l", "collapse and expand"},
 		{"Enter  " + focus, "type into the terminal of the node"},
 		{focus, "leave the terminal (the other keys go to the process)"},
+		{"s", "in the terminal, after the process has exited: save its text"},
 		{"o  Space", "the operations of the node"},
 		{"Tab  1-6", "terminal, properties, log, description, vars, envs"},
 		{"a", "show all the properties, or the important ones"},
@@ -369,7 +378,7 @@ func (d *helpDialog) view(m *model, w, h int) []string {
 		{"Esc", "back to the terminal, then to the whole tree"},
 		{"PgUp PgDn", "scroll the terminal or the tab (with Shift while typing into it)"},
 		{"m", "let the mouse select text, or use it here again"},
-		{"z", "show one thing at a time: the tree, or the terminal"},
+		{"z", "full screen: the terminal without the tree, or both again"},
 		{"q  Ctrl+C", "quit"},
 	} {
 		rows = append(rows, named(k[0], k[1], 16, w)...)
