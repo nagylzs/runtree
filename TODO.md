@@ -123,7 +123,7 @@ started (`~` is not expanded, it is a load error now).
 
 # Ideas (from the old README)
 
-* an expression language for conditions and computed values, see `!expr` under "From TODO comments in the source"
+* an expression language for conditions and computed values: the design is docs/design/expressions.md
 * a strict mode: an option to make the undefined variable warnings errors
 * deadlock detectors for locks and for dependencies (`runtree-headless` stops when nothing can go on; the GUI shows
   "stopped: 1 paused, 1 frozen" on a running seq or par node that waits for paused or frozen nodes (2026-10-21), but
