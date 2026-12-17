@@ -1,7 +1,8 @@
 Windows: keep the characters that are not on the keyboard layout (typed or pasted). The console sends them as Alt+Numpad
 input: the character is in the release of the Alt key, and ultraviolet ignored every release.
 
-scripts/patched.py applies this to a copy of github.com/charmbracelet/ultraviolet. Remove it when upstream has the fix.
+scripts/patched.py applies this to a copy of github.com/charmbracelet/ultraviolet. Remove it when upstream has the fix:
+https://github.com/charmbracelet/ultraviolet/pull/253
 
 diff --git a/terminal_reader_windows.go b/terminal_reader_windows.go
 index 99195fa..25d183f 100644
