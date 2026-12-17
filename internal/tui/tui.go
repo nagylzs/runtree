@@ -97,7 +97,7 @@ func Run(args config.TUICLIArgs, fileArg string) int {
 
 	setProcessEnv()
 	p := tea.NewProgram(m, tea.WithoutSignalHandler())
-	stopSignals := handleSignals(p)
+	stopSignals := handleSignals(p, os.Stdin.Fd())
 	defer stopSignals()
 	_, err = p.Run()
 	app.StopRunning(tree) // nothing is left when it ended normally
@@ -176,9 +176,13 @@ func setProcessEnv() {
 // handleSignals quits on the signals. Ctrl+C is not a signal here, it is a key. SIGINT from another process asks for
 // the confirmation; SIGTERM and SIGHUP (the terminal was closed, or the ssh connection is gone) do not. A second SIGTERM
 // exits at once; not a second SIGHUP, because a closed terminal may send more than one.
-func handleSignals(p *tea.Program) (stop func()) {
+//
+// When the terminal (tty) is closed, only the leader of the session gets SIGHUP: if that is a shell that traps or ignores
+// it and waits for runtree-tui, then runtree-tui gets none. So the terminal is watched too, see watchTerminal.
+func handleSignals(p *tea.Program, tty uintptr) (stop func()) {
 	ch := make(chan os.Signal, 2)
 	signal.Notify(ch, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	stopWatch := watchTerminal(tty, terminalCheckInterval, func() { ch <- syscall.SIGHUP })
 	go func() {
 		stopping := false
 		for sig := range ch {
@@ -201,7 +205,10 @@ func handleSignals(p *tea.Program) (stop func()) {
 			go p.Send(stopMsg{code})
 		}
 	}()
-	return func() { signal.Stop(ch) }
+	return func() {
+		stopWatch()
+		signal.Stop(ch)
+	}
 }
 
 // ignoredKey tells if a key must be dropped. On Windows, the input library reports every press of Shift, Ctrl and AltGr

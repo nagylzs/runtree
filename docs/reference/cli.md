@@ -101,7 +101,7 @@ Runs the tree in a text terminal (see [the text mode interface](../tui.md)).
 | `-h`, `--help` | show the options |
 
 Exit codes: 0 when you quit, 1 when the tree or the command line has errors, or when it is not started in a terminal, 75
-when the lock file is locked, 129 on SIGHUP, 143 on SIGTERM. With `--exit-on-finish`: 0 when the root node is Success, 2
+when the lock file is locked, 129 on SIGHUP or when its terminal is gone, 143 on SIGTERM. With `--exit-on-finish`: 0 when the root node is Success, 2
 when it is Failed, 3 when you quit before it finished.
 
 ## rtrunner

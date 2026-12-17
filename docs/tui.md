@@ -135,6 +135,9 @@ running processes are terminated as in the [GUI](gui.md#closing-runtree): SIGINT
 | SIGTERM | quits without asking (exit code 143), a second one exits at once |
 | SIGHUP: the terminal was closed, or the ssh connection is gone | quits without asking (exit code 129) |
 
+It also quits like on SIGHUP, within about a second, when the terminal is gone but no signal came: a shell script that
+started `runtree-tui` can get the signal instead of it.
+
 So **start it in `tmux` or `screen` when the tree must survive a lost ssh connection.**
 
 With `--exit-on-finish` it exits 10 seconds after the root node is finished, unless you press a key, and the exit code
