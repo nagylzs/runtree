@@ -22,6 +22,14 @@ of a release):
    when `pkg-config` finds GTK 4 and VTE (`gtk4`, `vte-2.91-gtk4`);
 4. on Linux and macOS, cross-builds the programs without cgo for Windows too, into `dist/windows/amd64/`.
 
+`runtree-tui` for Windows is built with a patched copy of [ultraviolet](https://github.com/charmbracelet/ultraviolet)
+(`scripts/patched.py` makes it in `dist/patched/` from `scripts/patches/ultraviolet.diff`), because the original loses
+the characters that are not on the keyboard layout. The build stops when the patch does not apply to a new version of
+the module: update the patch, or remove it when the fix is in that version. The patch is not a `replace` in `go.mod`,
+that would break `go install ...@latest`. By hand:
+`GOOS=windows go build -modfile=$(python3 scripts/patched.py) ./cmd/runtree-tui`; the test of the patch, under wine:
+`cd dist/patched/ultraviolet && GOOS=windows go test -c -o uv.test.exe . && wine uv.test.exe -test.run AltNumpad`.
+
 Only `runtree` needs cgo (GTK 4 and VTE through [gotk4](https://github.com/diamondburned/gotk4)); the others are built
 without cgo, as static binaries. The first build of `runtree` takes several minutes, the cgo packages are cached after
 it. `runtree` does not build on Windows (VTE), the others do (the processes run in ConPTY there).

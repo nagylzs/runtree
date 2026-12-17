@@ -10,6 +10,7 @@ import shutil
 import subprocess as sp
 
 from gitversion import git_version
+from patched import patched_modfile
 
 parser = argparse.ArgumentParser(
 	description="Builds the programs of runtree into dist/<os>/<arch>/ (see docs/development.md)")
@@ -138,6 +139,10 @@ for goos, goarch in rtrunner_platforms:
 			gzip.GzipFile(filename="", mode="wb", compresslevel=9, fileobj=raw, mtime=0) as g:
 		shutil.copyfileobj(f, g)
 
+# runtree-tui for Windows is built with a patched module (scripts/patched.py)
+def modfile_args(target, goos):
+	return ["-modfile", patched_modfile()] if target == "runtree-tui" and goos == "windows" else []
+
 for target in targets:
 	targetdir = os.path.join(DIR, "cmd", target)
 	if not os.path.isdir(targetdir):
@@ -155,6 +160,7 @@ for target in targets:
 	else:
 		sldflags = " ".join(ldflags)
 	tags = ["-tags", "rtrunners"] if target in embedding else []
+	tags += modfile_args(target, oss)
 	cmd = ["go", "build"] + tags + ["-ldflags", sldflags, "-o", binary, src]
 	print(" ".join(cmd))
 	run(cmd)
@@ -181,6 +187,7 @@ if oss in ["linux", "darwin"] and not args.no_windows:
 			continue
 		os.chdir(os.path.join(DIR, "cmd", target))
 		tags = ["-tags", "rtrunners"] if target in embedding else []
+		tags += modfile_args(target, "windows")
 		cmd = ["go", "build"] + tags + ["-ldflags", " ".join(ldflags), "-o", os.path.join(wdir, target + ".exe"), "."]
 		print("GOOS=windows GOARCH=amd64 " + " ".join(cmd))
 		ret = sp.call(cmd, env=dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0"))

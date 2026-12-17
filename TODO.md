@@ -277,8 +277,9 @@ for the gaps below.
 5. Done: the mouse. Tested on macOS and Windows 11.
 6. Next: the Homebrew formula.
    Windows: ultraviolet drops the characters that are not on the keyboard layout (the console sends them as Alt+Numpad, in
-   the key-up record of Alt; `serializeWin32InputRecords`). A fix was tried on Windows 11, it works; it has to go upstream,
-   or we need a fork. Found on 2026-12-17.
+   the key-up record of Alt; `serializeWin32InputRecords`). Found on 2026-12-17.
+   `scripts/build.py` builds with a patched copy (`scripts/patches/ultraviolet.diff`, with a test). Send it upstream, and
+   remove the patch (`scripts/patched.py`) when a version with the fix is out.
 7. Later: themes, configurable, or at least two predefined ones with a high contrast, for dark and for light backgrounds.
    Now one set of colors has to work on both (`style.go`). The theme could be an option (like `--appearance` of the
    GUI), or come from the background color that the terminal tells (OSC 11; not tested yet if it works on Windows).
