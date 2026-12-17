@@ -33,6 +33,7 @@ var propertyGuide = map[string]string{
 	"expand_on_active": "../gui.md#the-tree", "collapse_on_finished": "../gui.md#the-tree",
 	"nodes": "../tree-files.md#nodes", "seq": "../tree-files.md#nodes", "par": "../tree-files.md#nodes",
 	"include": "../tree-files.md#include", "for_vars": "../tree-files.md#for_vars",
+	"if":   "../expressions.md#conditions",
 	"ifeq": "../tree-files.md#conditions", "ifneq": "../tree-files.md#conditions",
 }
 
@@ -61,7 +62,9 @@ func kindText(p Property) string {
 	case KindStringMap:
 		return "object of strings"
 	case KindVarMap:
-		return "object of strings or lists of strings"
+		return "object of strings or lists of strings (numbers and booleans for expressions)"
+	case KindExpr:
+		return "expression"
 	case KindForVars:
 		return "object of lists of strings (or list variable names)"
 	case KindOnError:
@@ -72,6 +75,17 @@ func kindText(p Property) string {
 		return "string or list of strings"
 	}
 	return "?"
+}
+
+// exprOnlyNames lists the properties that can be an expression, but that cannot have {name}
+func exprOnlyNames() string {
+	var names []string
+	for _, p := range NodeProperties {
+		if scalarExprProperties[p.Name] {
+			names = append(names, "`"+p.Name+"`")
+		}
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // propertiesMarkdown is docs/reference/properties.md, generated from NodeProperties
@@ -88,6 +102,8 @@ files](../tree-files.md), [variables](../variables.md), [how a tree runs](../exe
 An **inherited** property that is not set in a node gets the value of the parent node. Variables (` + "`{name}`" +
 		`) can be used in the strings of ` + "`title`, `description`, `args`, `args_prefix`, `cwd`, `envs`, `def_envs`, `runner`, " +
 		"`xlocks`, `rlocks`, `provides`, `requires`, `ifeq`, `ifneq`, `for_vars`, `vars` and `def_vars`" + `.
+
+An [expression](../expressions.md) (` + "`!expr`" + `) can be used in the same properties, and as the value of ` + exprOnlyNames() + `.
 
 | Property | Value | Inherited | Default |
 |----------|-------|:---------:|---------|

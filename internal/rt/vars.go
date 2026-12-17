@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -61,7 +62,32 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 			n.undefinedRefs = append(n.undefinedRefs, undefinedRef{prop: prop, key: k, item: i, name: name})
 		}
 	}
+	// the results of the expressions. Their errors are collected (the node cannot be used, but the other errors of the
+	// node and its sub-nodes are found too), except for the variables.
+	n.exprErrs = nil
+	inheritedEnvs := make(map[string]string)
+	if n.Parent != nil && n.InheritEnvs {
+		inheritedEnvs = n.Parent.Calculated.Envs
+	}
+	// the variables, the conditions and the envs can use the inherited envs only
+	evalInherited := func(src string, vars exprVars) (interface{}, error) {
+		return n.Tree.evalExpr(src, vars, inheritedEnvs)
+	}
+	exprFailed := func(err error, prop, key string, item int) {
+		n.exprErrs = append(n.exprErrs, asPropertyError(err, prop, key, item))
+	}
 	eval := func(prop string, item int, value string, values map[string]interface{}) (string, error) {
+		if src, ok := strings.CutPrefix(value, exprMark); ok {
+			v, err := n.Tree.evalExpr(src, exprVarsOf(values), c.Envs)
+			res := ""
+			if err == nil {
+				res, err = stringResult(src, v)
+			}
+			if err != nil {
+				exprFailed(err, prop, "", item)
+			}
+			return res, nil
+		}
 		res, err := varEvalUndefined(value, values, "", -1, undefined(prop, "", item))
 		if err != nil {
 			return "", &propertyError{name: prop, item: item, msg: err.Error()}
@@ -69,13 +95,31 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 		return res, nil
 	}
 	evalArray := func(prop string, items []string) ([]string, error) {
-		res := make([]string, len(items))
+		res := make([]string, 0, len(items))
 		for i, v := range items {
+			src, whole := strings.CutPrefix(v, exprListMark)
+			isExpr := whole
+			if !whole {
+				src, isExpr = strings.CutPrefix(v, exprMark)
+			}
+			if isExpr {
+				// the items of a list are inserted
+				v, err := n.Tree.evalExpr(src, exprVarsOf(c.Vars), c.Envs)
+				var l []string
+				if err == nil {
+					l, err = stringsResult(src, v, whole)
+				}
+				if err != nil {
+					exprFailed(err, prop, "", i)
+				}
+				res = append(res, l...)
+				continue
+			}
 			sv, err := eval(prop, i, v, c.Vars)
 			if err != nil {
 				return nil, err
 			}
-			res[i] = sv
+			res = append(res, sv)
 		}
 		return res, nil
 	}
@@ -102,7 +146,7 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 
 	var err error
 	c.Vars, err = calcVars(n.Parsed.Vars, n.Parsed.DefVars, iv, undefined("vars", "", -1),
-		undefined("def_vars", "", -1))
+		undefined("def_vars", "", -1), evalInherited)
 	if err != nil {
 		return false, err
 	}
@@ -129,11 +173,11 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 
 	// when the node is excluded, only these are reported
 	refs := len(n.undefinedRefs)
-	c.IfEq, err = calcMapValues(n.Parsed.IfEq, "ifeq", c.Vars, undefined("ifeq", "", -1))
+	c.IfEq, err = calcMapValues(n.Parsed.IfEq, "ifeq", c.Vars, undefined("ifeq", "", -1), evalInherited)
 	if err != nil {
 		return false, err
 	}
-	c.IfNEq, err = calcMapValues(n.Parsed.IfNEq, "ifneq", c.Vars, undefined("ifneq", "", -1))
+	c.IfNEq, err = calcMapValues(n.Parsed.IfNEq, "ifneq", c.Vars, undefined("ifneq", "", -1), evalInherited)
 	if err != nil {
 		return false, err
 	}
@@ -147,7 +191,7 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 		if !ok {
 			v2 = ""
 		}
-		if v1 != v2 {
+		if !reflect.DeepEqual(v1, v2) {
 			return excluded()
 		}
 	}
@@ -156,7 +200,20 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 		if !ok {
 			v2 = ""
 		}
-		if v1 == v2 {
+		if reflect.DeepEqual(v1, v2) {
+			return excluded()
+		}
+	}
+	if n.Parsed.HasIf {
+		src := n.Parsed.If
+		v, err := evalInherited(src, exprVarsOf(c.Vars))
+		keep, ok := v.(bool)
+		if err == nil && !ok {
+			err = resultError(src, v, "true or false")
+		}
+		if err != nil {
+			exprFailed(err, "if", "", -1)
+		} else if !keep {
 			return excluded()
 		}
 	}
@@ -164,26 +221,18 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 	// we will keep this node, register new index
 	*idx += 1
 
-	c.Title, err = eval("title", -1, n.Parsed.Title, c.Vars)
-	if err != nil {
-		return false, err
-	}
-	c.Description, err = eval("description", -1, n.Parsed.Description, c.Vars)
-	if err != nil {
-		return false, err
-	}
-
 	// Inherit from this
 	ie, ide := make(map[string]string), make(map[string]string)
 	if n.Parent != nil && n.InheritEnvs {
 		maps.Copy(ie, n.Parent.Calculated.Envs)
 		maps.Copy(ide, n.Parent.Calculated.DefEnvs)
 	}
-	ownEnvs, err := calcEnvs("envs", n.Parsed.Envs, c.Vars, ie, undefined("envs", "", -1))
+	ownEnvs, err := calcEnvs("envs", n.Parsed.Envs, c.Vars, ie, undefined("envs", "", -1), evalInherited, exprFailed)
 	if err != nil {
 		return false, err
 	}
-	ownDefEnvs, err := calcEnvs("def_envs", n.Parsed.DefEnvs, c.Vars, ie, undefined("def_envs", "", -1))
+	ownDefEnvs, err := calcEnvs("def_envs", n.Parsed.DefEnvs, c.Vars, ie, undefined("def_envs", "", -1), evalInherited,
+		exprFailed)
 	if err != nil {
 		return false, err
 	}
@@ -194,6 +243,15 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 		if c.DefEnvs[k] == "" {
 			c.DefEnvs[k] = v
 		}
+	}
+
+	c.Title, err = eval("title", -1, n.Parsed.Title, c.Vars)
+	if err != nil {
+		return false, err
+	}
+	c.Description, err = eval("description", -1, n.Parsed.Description, c.Vars)
+	if err != nil {
+		return false, err
 	}
 
 	// args_prefix can be inherited from parent
@@ -219,6 +277,9 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 			return false, err
 		}
 		c.Args = append(args, arr...)
+		if n.Type == TypeRun && len(n.Parsed.Args) > 0 && len(arr) == 0 && len(n.exprErrs) == 0 {
+			return false, propErrorf("args", "a run node needs args, but the result of the expression is an empty list")
+		}
 	}
 
 	if n.Parsed.CWD == "" && n.Parent != nil {
@@ -306,7 +367,7 @@ func (n *Node) FillNodeList(list []*Node) {
 // defaults. The values of vars can use all of these, and the other variables of the same block. A variable means its
 // inherited value in its own value (so that it can be extended, e.g. path: "{path}:/opt/bin"). onVars and onDefVars
 // are called for the references to undefined variables.
-func calcVars(vars, defVars, inherited map[string]interface{}, onVars, onDefVars undefinedFunc) (
+func calcVars(vars, defVars, inherited map[string]interface{}, onVars, onDefVars undefinedFunc, evalExpr exprFunc) (
 	map[string]interface{}, error) {
 	res := make(map[string]interface{}, len(inherited)+len(vars)+len(defVars))
 	for k, v := range inherited {
@@ -320,14 +381,14 @@ func calcVars(vars, defVars, inherited map[string]interface{}, onVars, onDefVars
 			used[k] = v
 		}
 	}
-	defaults, err := calcBlock(used, "def_vars", inherited, onDefVars)
+	defaults, err := calcBlock(used, "def_vars", inherited, onDefVars, evalExpr)
 	if err != nil {
 		return nil, err
 	}
 	for k, v := range defaults {
 		res[k] = v
 	}
-	own, err := calcBlock(vars, "vars", maps.Clone(res), onVars)
+	own, err := calcBlock(vars, "vars", maps.Clone(res), onVars, evalExpr)
 	if err != nil {
 		return nil, err
 	}
@@ -339,9 +400,10 @@ func calcVars(vars, defVars, inherited map[string]interface{}, onVars, onDefVars
 
 // calcBlock calculates the values of a block of variables (the value of prop). The values can use the other
 // variables of the block in any order (with their calculated values), and the variables of base (a variable in its
-// own value too). The strings and the strings in lists are calculated, other values are kept as they are.
-func calcBlock(block map[string]interface{}, prop string, base map[string]interface{}, on undefinedFunc) (
-	map[string]interface{}, error) {
+// own value too). The strings and the strings in lists are calculated (and the expressions, the items of a list result
+// are inserted into a list), other values are kept as they are.
+func calcBlock(block map[string]interface{}, prop string, base map[string]interface{}, on undefinedFunc,
+	evalExpr exprFunc) (map[string]interface{}, error) {
 	values := make(map[string]interface{}, len(block))
 	var resolving []string // the variables that are being calculated, to find the cycles
 	var resolve func(k string) (interface{}, error)
@@ -377,8 +439,33 @@ func calcBlock(block map[string]interface{}, prop string, base map[string]interf
 			}
 			return res, nil
 		}
+		known := func(name string) bool {
+			_, local := block[name]
+			_, ok := base[name]
+			return ok || local && name != k
+		}
+		calcExpr := func(e Expression, item int) (interface{}, error) {
+			v, err := evalExpr(string(e), exprVars{lookup: lookup, known: known})
+			if err == nil {
+				err = checkVarResult(string(e), v)
+			}
+			if err != nil {
+				return nil, asPropertyError(err, prop, k, item)
+			}
+			return v, nil
+		}
 		v := block[k]
 		switch tv := v.(type) {
+		case Expression:
+			var err error
+			if v, err = calcExpr(tv, -1); err != nil {
+				return nil, err
+			}
+		case map[interface{}]interface{}:
+			if hasExpr(tv) {
+				return nil, &propertyError{name: prop, key: k, item: -1,
+					msg: "an expression cannot be used inside an object that is the value of a variable"}
+			}
 		case string:
 			sv, err := eval(tv, -1)
 			if err != nil {
@@ -386,15 +473,31 @@ func calcBlock(block map[string]interface{}, prop string, base map[string]interf
 			}
 			v = sv
 		case []interface{}:
-			l := make([]interface{}, len(tv))
+			l := make([]interface{}, 0, len(tv))
 			for i, item := range tv {
-				l[i] = item
-				if s, ok := item.(string); ok {
-					sv, err := eval(s, i)
+				switch ti := item.(type) {
+				case string:
+					sv, err := eval(ti, i)
 					if err != nil {
 						return nil, err
 					}
-					l[i] = sv
+					l = append(l, sv)
+				case Expression:
+					res, err := calcExpr(ti, i)
+					if err != nil {
+						return nil, err
+					}
+					if items, ok := res.([]interface{}); ok {
+						l = append(l, items...)
+					} else {
+						l = append(l, res)
+					}
+				default:
+					if hasExpr(item) {
+						return nil, &propertyError{name: prop, key: k, item: i,
+							msg: "an expression can be an item of a list, but it cannot be inside an item"}
+					}
+					l = append(l, item)
 				}
 			}
 			v = l
@@ -412,8 +515,8 @@ func calcBlock(block map[string]interface{}, prop string, base map[string]interf
 
 // calcMapValues calculates the string values of an object property (raw, the value of rawProp) with the variables.
 // onRaw is called for the references to undefined variables.
-func calcMapValues(raw map[string]interface{}, rawProp string, vars map[string]interface{}, onRaw undefinedFunc) (
-	map[string]interface{}, error) {
+func calcMapValues(raw map[string]interface{}, rawProp string, vars map[string]interface{}, onRaw undefinedFunc,
+	evalExpr exprFunc) (map[string]interface{}, error) {
 	res := make(map[string]interface{}, len(raw))
 	for k, v := range raw {
 		if sv, ok := v.(string); ok {
@@ -421,6 +524,11 @@ func calcMapValues(raw map[string]interface{}, rawProp string, vars map[string]i
 			v, err = varEvalUndefined(sv, vars, k, -1, onRaw)
 			if err != nil {
 				return nil, &propertyError{name: rawProp, key: k, item: -1, msg: err.Error()}
+			}
+		} else if e, ok := v.(Expression); ok {
+			var err error
+			if v, err = evalExpr(string(e), exprVarsOf(vars)); err != nil {
+				return nil, asPropertyError(err, rawProp, k, -1)
 			}
 		}
 		res[k] = v
@@ -430,9 +538,9 @@ func calcMapValues(raw map[string]interface{}, rawProp string, vars map[string]i
 
 // calcEnvs calculates the values of envs, the environment variables that the node sets in prop (envs or def_envs). They
 // can use the inherited envs and the variables (that override the envs with the same name). on is called for the
-// references to undefined variables.
+// references to undefined variables, and failed for the expressions that cannot be calculated.
 func calcEnvs(prop string, envs map[string]string, vars map[string]interface{}, inherited map[string]string,
-	on undefinedFunc) (map[string]string, error) {
+	on undefinedFunc, evalExpr exprFunc, failed func(err error, prop, key string, item int)) (map[string]string, error) {
 	values := make(map[string]interface{}, len(inherited)+len(vars))
 	for k, v := range inherited {
 		values[k] = v
@@ -442,6 +550,16 @@ func calcEnvs(prop string, envs map[string]string, vars map[string]interface{}, 
 	}
 	res := make(map[string]string, len(envs))
 	for k, v := range envs {
+		if src, ok := strings.CutPrefix(v, exprMark); ok {
+			r, err := evalExpr(src, exprVarsOf(vars))
+			if err == nil {
+				res[k], err = stringResult(src, r)
+			}
+			if err != nil {
+				failed(err, prop, k, -1)
+			}
+			continue
+		}
 		sv, err := varEvalUndefined(v, values, k, -1, on)
 		if err != nil {
 			return nil, &propertyError{name: prop, key: k, item: -1, msg: err.Error()}
@@ -464,12 +582,11 @@ func Unraw(s string) string {
 	return unraw(s)
 }
 
-// unraw replaces the raw start tags back
+var unrawReplacer = strings.NewReplacer(rawStartTag, StartTag, exprMark, ExprTag+" ", exprListMark, ExprTag+" ")
+
+// unraw replaces the raw start tags back (and the marks of the expressions)
 func unraw(s string) string {
-	if !strings.Contains(s, rawStartTag) {
-		return s
-	}
-	return strings.ReplaceAll(s, rawStartTag, StartTag)
+	return unrawReplacer.Replace(s)
 }
 
 // varNameRe matches the variable names that are reported when they are not defined. Other text in curly braces is

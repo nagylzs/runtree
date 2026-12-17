@@ -14,6 +14,9 @@ func JSONSchema() ([]byte, error) {
 	props := make(map[string]any)
 	for _, p := range NodeProperties {
 		s := valueSchema(p)
+		if p.Expr && p.Kind != KindString || scalarExprProperties[p.Name] {
+			s = orExpr(s)
+		}
 		desc := p.Description
 		if p.Inherited {
 			desc += " Inherited from the parent node."
@@ -64,6 +67,27 @@ func ifObject(then any, otherwise any) map[string]any {
 	return map[string]any{"if": map[string]any{"type": "object"}, "then": then, "else": otherwise}
 }
 
+// exprPattern matches the expressions that use a name. The tag (!expr) cannot be seen in a schema: the validator gets
+// the expression as a string. So a string is an expression here when it looks like one; runtree itself checks the rest.
+const exprPattern = `\b(vars|envs|tree)\b`
+
+// orExpr returns a schema that accepts an expression too. The schema is in the else branch, so that the errors are about
+// it; its values are repeated as examples, because the editors do not offer the values of an else branch.
+func orExpr(schema map[string]any) map[string]any {
+	res := map[string]any{
+		"if":   map[string]any{"type": "string", "pattern": exprPattern},
+		"then": true,
+		"else": schema,
+	}
+	switch values := schema["enum"].(type) {
+	case []any: // booleans
+		res["examples"] = values[:2]
+	case []string:
+		res["examples"] = values
+	}
+	return res
+}
+
 func valueSchema(p Property) map[string]any {
 	switch p.Kind {
 	case KindString:
@@ -79,7 +103,7 @@ func valueSchema(p Property) map[string]any {
 		return map[string]any{"type": "integer"}
 	case KindExitCodes:
 		return map[string]any{"type": "array", "minItems": 1,
-			"items": map[string]any{"type": "integer", "minimum": 0, "maximum": 255}}
+			"items": orExpr(map[string]any{"type": "integer", "minimum": 0, "maximum": 255})}
 	case KindDuration:
 		return map[string]any{
 			"if":   map[string]any{"type": "integer"},
@@ -91,7 +115,11 @@ func valueSchema(p Property) map[string]any {
 	case KindStringMap:
 		return map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}
 	case KindVarMap:
-		return map[string]any{"type": "object", "additionalProperties": stringOrStringList}
+		return map[string]any{"type": "object", "additionalProperties": map[string]any{
+			"type":  []string{"string", "array", "number", "boolean"},
+			"items": map[string]any{"type": []string{"string", "number", "boolean"}}}}
+	case KindExpr:
+		return map[string]any{"type": []string{"string", "boolean"}}
 	case KindForVars:
 		return map[string]any{"type": "object", "additionalProperties": stringOrStringList}
 	case KindOnError:

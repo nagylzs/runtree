@@ -1,0 +1,36 @@
+# 13 - Expressions: calculated values and conditions
+#
+# - `!expr` calculates a value from the variables: `vars.name`, or `vars["my-name"]`.
+# - `if` keeps a node in the tree only when its expression is true.
+# - Put expressions in single quotes: without them, YAML takes a `#` after a space for a comment, and a `: ` for an
+#   error.
+#
+#   runtree --check examples/13-expressions.rt.yaml   # finds the errors in the expressions
+#   runtree examples/13-expressions.rt.yaml
+#
+# Change `kind` to dev or prod, and see how the tree changes.
+tree:
+  title: "Deploy to {kind}"
+  vars:
+    kind: uat
+    force: true
+    sites: [shop, blog]
+    branch: !expr 'vars.kind == "dev" ? "main" : vars.kind'
+    live_sites: !expr 'map(vars.sites, # + "-live")'
+  seq:
+    - title: "back up the database"
+      if: 'vars.kind in ["uat", "prod"]'
+      args: [echo, "backing up the database of {kind}"]
+    - title: "deploy"
+      for_vars:
+        site: live_sites
+      par:
+        - title: "{site}"
+          args: [echo, "deploy {site} from {branch}", !expr 'vars.force ? ["--force"] : []']
+    - title: "a summary in one command"
+      args: [echo, !expr 'join(vars.live_sites, " and ") + " are ready"']
+    - title: "a script next to the tree file"
+      args: [ls, !expr 'tree.dir + "/README.md"']
+    - title: "an optional variable"
+      if: '(vars.old_site ?? "") != ""'
+      args: [echo, "this node is only here when old_site is set"]

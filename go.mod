@@ -13,6 +13,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/creack/pty v1.1.24
 	github.com/diamondburned/gotk4/pkg v0.3.1
+	github.com/expr-lang/expr v1.18.2
 	github.com/inhies/go-bytesize v0.0.0-20220417184213-4913239db9cf
 	github.com/jessevdk/go-flags v1.6.1
 	github.com/lmittmann/tint v1.1.3

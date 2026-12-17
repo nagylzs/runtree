@@ -61,7 +61,8 @@
     ],
     "configurationDefaults": {
       "yaml.customTags": [
-        "!raw scalar"
+        "!raw scalar",
+        "!expr scalar"
       ]
     },
     "problemMatchers": [

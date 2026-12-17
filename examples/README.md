@@ -19,6 +19,7 @@ robocopy, ping).
 | [10-runners](10-runners.rt.yaml) | `runner`: local, `ssh://`, `--runner` |
 | [11-rolling-upgrade](11-rolling-upgrade.rt.yaml) | all of them together: a rolling upgrade of web servers |
 | [12-windows](12-windows.rt.yaml) | Windows: cmd, PowerShell, the exit codes of robocopy, `timeout` (Ctrl+C) |
+| [13-expressions](13-expressions.rt.yaml) | `!expr` values and `if` conditions |
 
 ```bash
 runtree --check examples/06-reuse.rt.yaml   # check a tree without running it

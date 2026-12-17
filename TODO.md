@@ -123,7 +123,7 @@ started (`~` is not expanded, it is a load error now).
 
 # Ideas (from the old README)
 
-* an expression language for conditions and computed values: the design is docs/design/expressions.md
+* expressions: for_vars with lists of objects (step 3 of docs/design/expressions.md)
 * a strict mode: an option to make the undefined variable warnings errors
 * deadlock detectors for locks and for dependencies (`runtree-headless` stops when nothing can go on; the GUI shows
   "stopped: 1 paused, 1 frozen" on a running seq or par node that waits for paused or frozen nodes (2026-10-21), but
@@ -246,9 +246,8 @@ extension / yaml-language-server); the semantic checks need runtree's own parser
 
 # From TODO comments in the source (2026-10-17)
 
-* expression language for computed values (e.g. a `!expr` tag), probably with [Expr](https://expr-lang.org)
-  (MIT license): concatenating lists, replacing in strings, conditionals; variables of any type (numbers converted
-  to strings with their source text, e.g. `1.10`)
+* variables of any type in `{name}` (numbers converted to strings with their source text, e.g. `1.10`); expressions
+  can use them already (`string(vars.port)`)
 * GTK command line parameters cannot be passed to the application (`gtkapplication.go` `RunApplication`)
 * recursive manual operations: allow them when they are allowed on the child nodes (`op.go` `PerformOp`)
 * allow a run node with empty `args` when `args_prefix` is not empty (`parser.go` `SelfCheck`)

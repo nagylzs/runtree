@@ -154,7 +154,7 @@ func analyze(docs map[string]string, workspaceTrees []string) *result {
 			if err == nil {
 				_, err = rt.LoadTree(objSrc, p, name, config.DefaultMaxDepth)
 			}
-			a.addErrors(err, p)
+			a.addErrors(withoutUndefined(err), p)
 			for _, w := range objSrc.Warnings() {
 				if w.Code != rt.CodeUndefinedVariable {
 					a.add(w)
@@ -182,6 +182,19 @@ func analyze(docs map[string]string, workspaceTrees []string) *result {
 	res.diags = a.diags
 	res.files = sortedKeys(reached)
 	return res
+}
+
+// withoutUndefined returns the errors without the undefined variables (of the expressions)
+func withoutUndefined(err error) error {
+	var list rt.ParseErrors
+	if !errors.As(err, &list) {
+		return err
+	}
+	list = slices.DeleteFunc(slices.Clone(list), func(e *rt.ParseError) bool { return e.Code == rt.CodeUndefinedVariable })
+	if len(list) == 0 {
+		return nil
+	}
+	return list
 }
 
 func (a *analysis) addErrors(err error, file string) {

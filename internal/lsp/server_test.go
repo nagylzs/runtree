@@ -237,6 +237,17 @@ func TestLibraryFile(t *testing.T) {
 	checkDiagnostic(t, d[0], SeverityError, rng(2, 8, 12), "invalid args")
 }
 
+// The unknown variables of the expressions are not reported in a library file, the other errors are
+func TestLibraryFileExpressions(t *testing.T) {
+	text := "job:\n  title: !expr vars.user\n  cwd: !expr user\n  args: [a]\n"
+	dir := writeFiles(t, map[string]string{"lib.rt.yaml": text})
+	lib := filepath.Join(dir, "lib.rt.yaml")
+	c := startServer(t, dir)
+	c.open(lib, text)
+	d := c.waitDiagnostics(lib, hasDiagnostics(1))
+	checkDiagnostic(t, d[0], SeverityError, rng(2, 13, 17), "unknown name user")
+}
+
 // The trees of the workspace are found (also when they are not named *.rt.yaml), and the files that they include
 // are checked as part of them.
 func TestWorkspaceTree(t *testing.T) {

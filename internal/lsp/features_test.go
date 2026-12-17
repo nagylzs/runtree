@@ -79,6 +79,38 @@ func TestHover(t *testing.T) {
 	}
 }
 
+// Hover on the variables of the expressions
+func TestHoverInExpressions(t *testing.T) {
+	text := `tree:
+  vars: {kind: uat, my-host: web01}
+  seq:
+    - if: 'vars.kind == "uat" && vars["my-host"] != ""'
+      title: !expr vars.kind + vars.knd
+      args: [a]
+`
+	dir := writeFiles(t, map[string]string{"main.rt.yaml": text})
+	path := filepath.Join(dir, "main.rt.yaml")
+	c := startServer(t, dir)
+	c.open(path, text)
+	d := c.waitDiagnostics(path, hasDiagnostics(1))
+	checkDiagnostic(t, d[0], SeverityError, rng(4, 31, 39), "unknown variable vars.knd")
+	for _, tc := range []struct {
+		line, character int
+		want            string
+		r               Range
+	}{
+		{3, 15, "**vars.kind** `uat` — vars of", rng(3, 11, 20)},
+		{3, 40, "**vars[\"my-host\"]** `web01` — vars of", rng(3, 33, 48)},
+		{4, 22, "**vars.kind** `uat`", rng(4, 19, 28)},
+		{4, 33, "**vars.knd** not set", rng(4, 31, 39)},
+	} {
+		h := c.hover(path, tc.line, tc.character)
+		if h == nil || !strings.Contains(h.Contents.Value, tc.want) || h.Range == nil || *h.Range != tc.r {
+			t.Errorf("%d:%d: hover is %+v, want %s", tc.line, tc.character, h, tc.want)
+		}
+	}
+}
+
 // (the third line ends with a space)
 const completionMain = "tree:\n  seq:\n    - include: \n" + `    - include: [local1, li]
   include:

@@ -198,7 +198,16 @@ deploy:
 ```
 
 With several variables, all of them must match (`ifeq`) or differ (`ifneq`). The condition is checked when the tree
-is loaded: a node that is left out is not in the tree at all.
+is loaded: a node that is left out is not in the tree at all. When a node includes a single object that is left out,
+the node is left out too.
+
+For other conditions (a list of values, `or`, a variable that may not be set), use [`if`](expressions.md#conditions):
+
+```yaml
+- title: "migrate the database"
+  if: 'vars.env in ["uat", "prod"]'
+  args: [sh, -c, "echo migrating {env}"]
+```
 
 ## YAML details
 

@@ -15,10 +15,10 @@ type ParseError struct {
 	Included []IncludePos // where the object with the error was included from, the innermost first
 	Count    int          // how many times it was found (e.g. in for_vars combinations, or included several times)
 	Warning  bool         // it is only a warning, the tree can be used
-	Code     string       // the kind of the warning (CodeUndefinedVariable, ...), or ""
+	Code     string       // the kind of the warning or error (CodeUndefinedVariable, ...), or ""
 }
 
-// The codes of the warnings
+// The codes of the warnings. An undefined variable is a warning in {name}, and an error in an expression.
 const (
 	CodeUndefinedVariable = "undefined-variable"
 	CodeEmptyForVars      = "empty-for-vars"
@@ -82,6 +82,7 @@ type propertyError struct {
 	key  string // the key of the wrong value in an object value, or ""
 	item int    // the index of the wrong item in a list value (of the key), or -1
 	msg  string
+	expr *exprError // the error is in an expression (the value), or nil
 }
 
 func (e *propertyError) Error() string {
@@ -112,6 +113,8 @@ func describeValue(v interface{}) string {
 		return "a list"
 	case map[interface{}]interface{}:
 		return "an object"
+	case Expression:
+		return "an expression (" + ExprTag + "), that cannot be used here"
 	}
 	return fmt.Sprintf("%T", v)
 }
@@ -137,8 +140,18 @@ func locateError(err error, sources *Sources, raw map[interface{}]interface{}, n
 	pos := sources.MapPos(raw)
 	var prop *propertyError
 	var key *keyError
+	msg, code := err.Error(), ""
 	if errors.As(err, &prop) {
 		pos = sources.refPos(raw, undefinedRef{prop: prop.name, key: prop.key, item: prop.item})
+		if e := prop.expr; e != nil {
+			if e.syntax && sources.cutByComment[pos] {
+				msg += ` (in YAML, a # after a space starts a comment: put the expression in single quotes)`
+			}
+			if e.undefined != "" {
+				msg, code = msg+undefinedHint(e, prop.name, n, parent, sources), CodeUndefinedVariable
+			}
+			pos = sources.exprPos(pos, e)
+		}
 	} else if errors.As(err, &key) {
 		pos = sources.KeyPos(raw, key.name)
 	}
@@ -147,7 +160,40 @@ func locateError(err error, sources *Sources, raw map[interface{}]interface{}, n
 		// the error is found before the node got its title or id, use the ones in the source
 		path = joinPath(nodePath(parent), rawLabel(raw))
 	}
-	return &ParseError{Pos: pos, Message: err.Error(), Node: path}
+	return &ParseError{Pos: pos, Message: msg, Node: path, Code: code}
+}
+
+// undefinedHint returns why a variable is not known in the expression of a property, for the error message
+func undefinedHint(e *exprError, prop string, n *Node, parent *Node, sources *Sources) string {
+	if n == nil {
+		return ""
+	}
+	if !e.env {
+		return undefinedVarHint(e.undefined, prop, n, parent, sources)
+	}
+	if _, ok := n.Parsed.Envs[e.undefined]; ok {
+		return fmt.Sprintf(" (only the inherited envs can be used in %s, not the ones of the same node)", prop)
+	}
+	for p := n; p != nil; p = p.Parent {
+		if _, ok := p.Parsed.DefEnvs[e.undefined]; ok {
+			return " (def_envs cannot be used in expressions: they are set when the process starts)"
+		}
+	}
+	return " (the tree does not set it; the environment of the runner cannot be used in expressions)"
+}
+
+// undefinedVarHint returns why a variable is not set in a property of a node
+func undefinedVarHint(name, prop string, n *Node, parent *Node, sources *Sources) string {
+	if parent != nil && !n.InheritVars {
+		if _, ok := parent.Calculated.Vars[name]; ok {
+			return " (it is not inherited, because inherit_vars is false)"
+		}
+	} else if _, ok := n.Parsed.Vars[name]; ok && prop == "def_vars" {
+		return " (def_vars cannot use the vars of the same node)"
+	} else if sources.isIncluded() {
+		return ", it is not set where it is included"
+	}
+	return ""
 }
 
 func joinPath(parts ...string) string {

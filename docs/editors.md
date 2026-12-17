@@ -7,7 +7,7 @@ The extension in [`editors/vscode`](../editors/vscode/README.md) gives:
 - the errors and warnings of `runtree --check` as you type (from the language server, also for the included files);
 - go to definition on `include` arguments, the values of a `{variable}` on hover, completion of `include` arguments;
 - completion, documentation and validation of the node properties and their values (from the JSON Schema);
-- the `!raw` tag, and a problem matcher (`$runtree`) for `runtree --check` tasks.
+- the `!raw` and `!expr` tags, and a problem matcher (`$runtree`) for `runtree --check` tasks.
 
 It is not published yet: build it with `npm install && npm run package` in `editors/vscode`, and install the `.vsix`
 file (*Extensions › ... › Install from VSIX*). Its [README](../editors/vscode/README.md) has the details.
@@ -32,11 +32,11 @@ or put this comment at the top of a tree file:
 ```
 
 The schema only checks the structure; `runtree --check` also checks includes, variables and the other semantics. The
-YAML extension reports the `!raw` tag as unknown, unless it is listed in the settings (the runtree extension does
-this):
+YAML extension reports the `!raw` and `!expr` tags as unknown, unless they are listed in the settings (the runtree
+extension does this):
 
 ```json
-"yaml.customTags": ["!raw scalar"]
+"yaml.customTags": ["!raw scalar", "!expr scalar"]
 ```
 
 ## The language server

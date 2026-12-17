@@ -17,6 +17,8 @@ type Node struct {
 
 	undefinedRefs []undefinedRef                // found while loading the node
 	generatedId   bool                          // the id was not given in the source
+	leftOut       bool                          // its single included object is left out, so the node is too
+	exprErrs      []error                       // the errors of the expressions, found by calculate
 	sources       []map[interface{}]interface{} // the objects of the source that the node was loaded from
 
 	Type               Type   // immutable!
@@ -76,13 +78,16 @@ type Node struct {
 
 }
 
-// Parsed contains all values that are parsed from YAML file, and subject to variable substitution
+// Parsed contains all values that are parsed from YAML file, and subject to variable substitution. An expression is an
+// Expression in the maps of interface{}, and a string that starts with exprMark or exprListMark elsewhere.
 type Parsed struct {
 	Vars        map[string]interface{}
 	LoopVars    map[string]interface{} // the combination of the parent's for_vars that this node was generated for
 	DefVars     map[string]interface{}
 	IfEq        map[string]interface{}
 	IfNEq       map[string]interface{}
+	If          string // the expression of the if property
+	HasIf       bool
 	Title       string
 	Description string
 	Envs        map[string]string

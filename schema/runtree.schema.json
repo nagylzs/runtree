@@ -5,183 +5,301 @@
       "properties": {
         "args": {
           "description": "The command and its arguments of a run node (after args_prefix). They are not given to a shell: the first one is looked up in the PATH of the runner. It is not inherited. Variables can be used.",
-          "items": {
+          "else": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
             "type": "string"
           },
-          "type": "array"
+          "then": true
         },
         "args_prefix": {
           "description": "Arguments that are put before the args of the run nodes in this subtree, e.g. [\"ssh\", \"root@{server}\"]. Its variables are the ones of the node that sets it. Inherited from the parent node.",
-          "items": {
+          "else": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
             "type": "string"
           },
-          "type": "array"
+          "then": true
         },
         "children_on_error": {
           "description": "The on_error value that the sub-nodes inherit (when they do not specify on_error). When it is not given, the sub-nodes inherit the on_error of the node.",
           "else": {
-            "examples": [
-              "failed",
-              "paused",
-              "success",
-              "none",
-              "skip",
-              "freeze"
-            ],
-            "pattern": "^\\s*(failed|paused|success|none|skip|freeze)\\s*(,\\s*(failed|paused|success|none|skip|freeze)\\s*)?$",
-            "patternErrorMessage": "expected a status (failed, paused, success) and/or a sibling operation (none, skip, freeze), e.g. paused or \"failed, freeze\"",
-            "type": "string"
-          },
-          "if": {
-            "type": "array"
-          },
-          "then": {
-            "items": {
-              "enum": [
+            "else": {
+              "examples": [
                 "failed",
                 "paused",
                 "success",
                 "none",
                 "skip",
                 "freeze"
-              ]
+              ],
+              "pattern": "^\\s*(failed|paused|success|none|skip|freeze)\\s*(,\\s*(failed|paused|success|none|skip|freeze)\\s*)?$",
+              "patternErrorMessage": "expected a status (failed, paused, success) and/or a sibling operation (none, skip, freeze), e.g. paused or \"failed, freeze\"",
+              "type": "string"
             },
-            "maxItems": 2,
-            "minItems": 1
-          }
+            "if": {
+              "type": "array"
+            },
+            "then": {
+              "items": {
+                "enum": [
+                  "failed",
+                  "paused",
+                  "success",
+                  "none",
+                  "skip",
+                  "freeze"
+                ]
+              },
+              "maxItems": 2,
+              "minItems": 1
+            }
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "collapse_on_finished": {
           "description": "Collapse the node in the GUI when it finishes. Default: true.",
-          "enum": [
+          "else": {
+            "enum": [
+              true,
+              false,
+              "yes",
+              "no",
+              "on",
+              "off",
+              "y",
+              "n",
+              "true",
+              "false",
+              "1",
+              "0"
+            ]
+          },
+          "examples": [
             true,
-            false,
-            "yes",
-            "no",
-            "on",
-            "off",
-            "y",
-            "n",
-            "true",
-            "false",
-            "1",
-            "0"
-          ]
+            false
+          ],
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "cwd": {
           "description": "The directory where the processes are started. When it is empty, the current directory of the runner is used (runtree's own for the local runner, the home directory for an ssh runner). ~ is not expanded, a cwd that starts with ~ is an error. Inherited from the parent node.",
           "type": "string"
         },
         "def_envs": {
-          "additionalProperties": {
-            "type": "string"
-          },
           "description": "Default environment variables (name: value) for the processes of this subtree: the runner sets them when they are missing or empty in the environment of the process (its own environment, updated with envs). An inherited default is used instead of the node's own. The values can use variables, and {NAME} of the inherited envs. Inherited from the parent node.",
-          "type": "object"
-        },
-        "def_vars": {
-          "additionalProperties": {
-            "description": "Top level objects to load as sub-nodes, from this file (name) or from another file (file|name, relative to this file). A node that includes one object (without for_vars and locks) becomes that object, with its own title, description, provides and requires.",
-            "items": {
+          "else": {
+            "additionalProperties": {
               "type": "string"
             },
-            "type": [
-              "string",
-              "array"
-            ]
+            "type": "object"
           },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
+        },
+        "def_vars": {
           "description": "Default variable values: only used when the variable is not inherited from the parent. A variable cannot be in both vars and def_vars.",
-          "type": "object"
+          "else": {
+            "additionalProperties": {
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "type": [
+                "string",
+                "array",
+                "number",
+                "boolean"
+              ]
+            },
+            "type": "object"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "description": {
           "description": "Multi-line description of the node, displayed in the GUI when the node is selected.",
           "type": "string"
         },
         "envs": {
-          "additionalProperties": {
+          "description": "Environment variables (name: value) for the processes of this subtree. The values can use variables, and {NAME} of the inherited envs. Inherited from the parent node.",
+          "else": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
             "type": "string"
           },
-          "description": "Environment variables (name: value) for the processes of this subtree. The values can use variables, and {NAME} of the inherited envs. Inherited from the parent node.",
-          "type": "object"
+          "then": true
         },
         "expand_on_active": {
           "description": "Expand the node in the GUI when it becomes active. Default: true.",
-          "enum": [
+          "else": {
+            "enum": [
+              true,
+              false,
+              "yes",
+              "no",
+              "on",
+              "off",
+              "y",
+              "n",
+              "true",
+              "false",
+              "1",
+              "0"
+            ]
+          },
+          "examples": [
             true,
-            false,
-            "yes",
-            "no",
-            "on",
-            "off",
-            "y",
-            "n",
-            "true",
-            "false",
-            "1",
-            "0"
-          ]
+            false
+          ],
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "expanded": {
           "description": "Display the sub-nodes of the node in the GUI when the tree is loaded. Default: false.",
-          "enum": [
-            true,
-            false,
-            "yes",
-            "no",
-            "on",
-            "off",
-            "y",
-            "n",
-            "true",
-            "false",
-            "1",
-            "0"
-          ]
-        },
-        "for_vars": {
-          "additionalProperties": {
-            "description": "Top level objects to load as sub-nodes, from this file (name) or from another file (file|name, relative to this file). A node that includes one object (without for_vars and locks) becomes that object, with its own title, description, provides and requires.",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "string",
-              "array"
+          "else": {
+            "enum": [
+              true,
+              false,
+              "yes",
+              "no",
+              "on",
+              "off",
+              "y",
+              "n",
+              "true",
+              "false",
+              "1",
+              "0"
             ]
           },
+          "examples": [
+            true,
+            false
+          ],
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
+        },
+        "for_vars": {
           "description": "Repeat the sub-nodes for every combination of the listed variable values (lists of strings, or names of list variables). The first variable changes the slowest.",
-          "type": "object"
+          "else": {
+            "additionalProperties": {
+              "description": "Top level objects to load as sub-nodes, from this file (name) or from another file (file|name, relative to this file). A node that includes one object (without for_vars and locks) becomes that object, with its own title, description, provides and requires.",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "type": "object"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "id": {
           "description": "Identifier of the node, it must match [a-zA-Z][a-zA-Z0-9_-]* and be unique in the tree. A generated id is used when it is not given.",
           "type": "string"
         },
+        "if": {
+          "description": "Keep the node only when the expression is true, e.g. vars.kind in [\"uat\", \"prod\"]. It is decided when the tree is loaded. It is an expression without a tag, and it is best in single quotes.",
+          "type": [
+            "string",
+            "boolean"
+          ]
+        },
         "ifeq": {
-          "additionalProperties": {
-            "description": "Top level objects to load as sub-nodes, from this file (name) or from another file (file|name, relative to this file). A node that includes one object (without for_vars and locks) becomes that object, with its own title, description, provides and requires.",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "string",
-              "array"
-            ]
-          },
           "description": "Include the node only if all of the given variables have the given values (an undefined variable is empty).",
-          "type": "object"
+          "else": {
+            "additionalProperties": {
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "type": [
+                "string",
+                "array",
+                "number",
+                "boolean"
+              ]
+            },
+            "type": "object"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "ifneq": {
-          "additionalProperties": {
-            "description": "Top level objects to load as sub-nodes, from this file (name) or from another file (file|name, relative to this file). A node that includes one object (without for_vars and locks) becomes that object, with its own title, description, provides and requires.",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "string",
-              "array"
-            ]
-          },
           "description": "Include the node only if all of the given variables differ from the given values (an undefined variable is empty).",
-          "type": "object"
+          "else": {
+            "additionalProperties": {
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "type": [
+                "string",
+                "array",
+                "number",
+                "boolean"
+              ]
+            },
+            "type": "object"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "include": {
           "description": "Top level objects to load as sub-nodes, from this file (name) or from another file (file|name, relative to this file). A node that includes one object (without for_vars and locks) becomes that object, with its own title, description, provides and requires.",
@@ -245,7 +363,14 @@
         },
         "max_proc": {
           "description": "Maximum number of running processes in this subtree; a negative value means no limit, 0 starts nothing. It is inherited: a sub-node limits its own subtree with the same number. Inherited from the parent node. Default: -1.",
-          "type": "integer"
+          "else": {
+            "type": "integer"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "nodes": {
           "description": "The sub-nodes of a seq or par node.",
@@ -269,35 +394,42 @@
         "on_error": {
           "description": "What to do when the process or a sub-node fails: the status of the node (failed, paused or success) and/or an operation on the not yet started siblings (none, skip or freeze), e.g. paused, [paused, freeze] or \"paused, freeze\". The part that is not given is the default (failed, none). Inherited from the parent's children_on_error, or from its on_error. Inherited from the parent node. Default: failed.",
           "else": {
-            "examples": [
-              "failed",
-              "paused",
-              "success",
-              "none",
-              "skip",
-              "freeze"
-            ],
-            "pattern": "^\\s*(failed|paused|success|none|skip|freeze)\\s*(,\\s*(failed|paused|success|none|skip|freeze)\\s*)?$",
-            "patternErrorMessage": "expected a status (failed, paused, success) and/or a sibling operation (none, skip, freeze), e.g. paused or \"failed, freeze\"",
-            "type": "string"
-          },
-          "if": {
-            "type": "array"
-          },
-          "then": {
-            "items": {
-              "enum": [
+            "else": {
+              "examples": [
                 "failed",
                 "paused",
                 "success",
                 "none",
                 "skip",
                 "freeze"
-              ]
+              ],
+              "pattern": "^\\s*(failed|paused|success|none|skip|freeze)\\s*(,\\s*(failed|paused|success|none|skip|freeze)\\s*)?$",
+              "patternErrorMessage": "expected a status (failed, paused, success) and/or a sibling operation (none, skip, freeze), e.g. paused or \"failed, freeze\"",
+              "type": "string"
             },
-            "maxItems": 2,
-            "minItems": 1
-          }
+            "if": {
+              "type": "array"
+            },
+            "then": {
+              "items": {
+                "enum": [
+                  "failed",
+                  "paused",
+                  "success",
+                  "none",
+                  "skip",
+                  "freeze"
+                ]
+              },
+              "maxItems": 2,
+              "minItems": 1
+            }
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "par": {
           "description": "Sub-nodes that run in parallel (this makes the node a par node).",
@@ -320,24 +452,45 @@
         },
         "provides": {
           "description": "Names of resources that are provided when the node finishes without an error (success, or skipped). The nodes that require them wait until then. It is not inherited.",
-          "items": {
+          "else": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
             "type": "string"
           },
-          "type": "array"
+          "then": true
         },
         "requires": {
           "description": "Names of resources that must be provided (by other nodes) before the node can be started. It is not inherited.",
-          "items": {
+          "else": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
             "type": "string"
           },
-          "type": "array"
+          "then": true
         },
         "rlocks": {
           "description": "Names of resources that are locked while the node is running or paused. The topmost node that lists a name holds it, its subtree shares it, other nodes cannot lock it meanwhile. It is inherited, the node's own rlocks replace the inherited ones. Inherited from the parent node.",
-          "items": {
+          "else": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
             "type": "string"
           },
-          "type": "array"
+          "then": true
         },
         "runner": {
           "description": "The runner that runs the processes of the node: local (runtree runs them itself), the address (host:port or tcp://host:port) of an rtrunner, or ssh://[user@]host[:port][/path/to/rtrunner] (ssh starts rtrunner on the host for each process). When it is not set, it is inherited from the parent; the default of the root is local, or the --runner option of runtree. Inherited from the parent node. Default: local.",
@@ -364,57 +517,100 @@
         },
         "status": {
           "description": "The initial status of the node. A frozen node is not started until it is thawed manually. It is inherited: the sub-nodes of a frozen seq or par node are frozen too. Inherited from the parent node. Default: waiting.",
-          "enum": [
+          "else": {
+            "enum": [
+              "waiting",
+              "frozen"
+            ],
+            "type": "string"
+          },
+          "examples": [
             "waiting",
             "frozen"
           ],
-          "type": "string"
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "success_exit_codes": {
           "description": "Process exit codes that mean success, e.g. [0, 255] for \"ssh host reboot\". The listed codes replace the default, so list 0 too if it should also mean success. Inherited from the parent node. Default: [0].",
-          "items": {
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
+          "else": {
+            "items": {
+              "else": {
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "if": {
+                "pattern": "\\b(vars|envs|tree)\\b",
+                "type": "string"
+              },
+              "then": true
+            },
+            "minItems": 1,
+            "type": "array"
           },
-          "minItems": 1,
-          "type": "array"
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "system_envs": {
           "description": "Use the environment of the runner (runtree's own for the local runner) as a base environment for the processes. Default: true.",
-          "enum": [
+          "else": {
+            "enum": [
+              true,
+              false,
+              "yes",
+              "no",
+              "on",
+              "off",
+              "y",
+              "n",
+              "true",
+              "false",
+              "1",
+              "0"
+            ]
+          },
+          "examples": [
             true,
-            false,
-            "yes",
-            "no",
-            "on",
-            "off",
-            "y",
-            "n",
-            "true",
-            "false",
-            "1",
-            "0"
-          ]
+            false
+          ],
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "timeout": {
           "description": "The longest time that a run node may run, e.g. 90s, 30m or 1h30m (0: no limit). Then its process is stopped (Ctrl+C is typed into its terminal, SIGTERM and SIGKILL follow if it does not stop), and the node fails: it gets the status of its on_error. It is inherited: on a seq or par node it is the limit of each run node below it, not of the group. Inherited from the parent node. Default: 0.",
           "else": {
-            "examples": [
-              "90s",
-              "30m",
-              "1h30m"
-            ],
-            "pattern": "^\\s*(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|ms|s|m|h))+)\\s*$",
-            "patternErrorMessage": "expected a duration with a unit, e.g. 90s, 30m or 1h30m (or 0: no limit)",
-            "type": "string"
+            "else": {
+              "examples": [
+                "90s",
+                "30m",
+                "1h30m"
+              ],
+              "pattern": "^\\s*(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|ms|s|m|h))+)\\s*$",
+              "patternErrorMessage": "expected a duration with a unit, e.g. 90s, 30m or 1h30m (or 0: no limit)",
+              "type": "string"
+            },
+            "if": {
+              "type": "integer"
+            },
+            "then": {
+              "const": 0
+            }
           },
           "if": {
-            "type": "integer"
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
           },
-          "then": {
-            "const": 0
-          }
+          "then": true
         },
         "title": {
           "description": "A single line, human-readable title, displayed in the GUI. Variables can be used.",
@@ -430,25 +626,44 @@
           "type": "string"
         },
         "vars": {
-          "additionalProperties": {
-            "description": "Top level objects to load as sub-nodes, from this file (name) or from another file (file|name, relative to this file). A node that includes one object (without for_vars and locks) becomes that object, with its own title, description, provides and requires.",
-            "items": {
-              "type": "string"
+          "description": "Variables (name: value) for this node and its subtree. Values are strings or lists of strings, and can be used as {name} in other properties. Numbers and booleans can only be used in expressions. Inherited from the parent node.",
+          "else": {
+            "additionalProperties": {
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "type": [
+                "string",
+                "array",
+                "number",
+                "boolean"
+              ]
             },
-            "type": [
-              "string",
-              "array"
-            ]
+            "type": "object"
           },
-          "description": "Variables (name: value) for this node and its subtree. Values are strings or lists of strings, and can be used as {name} in other properties. Inherited from the parent node.",
-          "type": "object"
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
         },
         "xlocks": {
           "description": "Names of resources that are locked exclusively while the node is running or paused: no other node can lock them meanwhile. A name cannot be in the rlocks of the node too (also inherited ones). It is not inherited.",
-          "items": {
+          "else": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
             "type": "string"
           },
-          "type": "array"
+          "then": true
         }
       },
       "type": "object"

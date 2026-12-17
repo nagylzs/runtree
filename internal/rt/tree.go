@@ -3,6 +3,7 @@ package rt
 import (
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"regexp"
 	"sync"
 	"sync/atomic"
@@ -45,6 +46,9 @@ type Tree struct {
 
 	terminalHelper TerminalHelper
 	outputRecorder OutputRecorder
+
+	dir   string                   // the directory of the tree file (tree.dir in the expressions)
+	exprs map[string]*compiledExpr // the compiled expressions by their source
 
 	defaultRunner string // the runner of the nodes that do not specify one, see Sources.DefaultRunner
 
@@ -151,6 +155,7 @@ func loadTree(sources *Sources, filename string, id string, maxDepth uint) (*Tre
 		rAcquired:        set.NewSet[string](),
 		xAcquired:        set.NewSet[string](),
 		defaultRunner:    sources.DefaultRunner,
+		dir:              filepath.Dir(filename),
 	}
 	if tree.defaultRunner == "" {
 		tree.defaultRunner = runner.LocalAddress
@@ -160,9 +165,12 @@ func loadTree(sources *Sources, filename string, id string, maxDepth uint) (*Tre
 	tree.unblocker = events.NewDebouncer(tree.debouncedUnblock, false)
 
 	var ord uint = 0
-	_, err := LoadNode(TypeRun, root, nil, tree, sources, filename, maxDepth, &ord, nil, nil)
+	node, err := LoadNode(TypeRun, root, nil, tree, sources, filename, maxDepth, &ord, nil, nil)
 	if err != nil {
 		sources.report(err)
+	} else if node == nil && sources.reported == 0 {
+		sources.report(newParseError(sources.MapPos(root), "the tree is empty: the root node is left out by a condition "+
+			"(if, ifeq or ifneq)"))
 	}
 	tree.Nodes = make([]*Node, ord)
 	// all errors of the tree

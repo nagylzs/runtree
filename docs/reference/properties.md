@@ -8,6 +8,8 @@ files](../tree-files.md), [variables](../variables.md), [how a tree runs](../exe
 
 An **inherited** property that is not set in a node gets the value of the parent node. Variables (`{name}`) can be used in the strings of `title`, `description`, `args`, `args_prefix`, `cwd`, `envs`, `def_envs`, `runner`, `xlocks`, `rlocks`, `provides`, `requires`, `ifeq`, `ifneq`, `for_vars`, `vars` and `def_vars`.
 
+An [expression](../expressions.md) (`!expr`) can be used in the same properties, and as the value of `system_envs`, `max_proc`, `success_exit_codes`, `timeout`, `status`, `on_error`, `children_on_error`, `expanded`, `expand_on_active` and `collapse_on_finished`.
+
 | Property | Value | Inherited | Default |
 |----------|-------|:---------:|---------|
 | [`type`](#type) | `run`, `seq` or `par` |  | `run` |
@@ -18,8 +20,8 @@ An **inherited** property that is not set in a node gets the value of the parent
 | [`args_prefix`](#args_prefix) | list of strings | yes |  |
 | [`cwd`](#cwd) | string | yes |  |
 | [`runner`](#runner) | string | yes | `local` |
-| [`vars`](#vars) | object of strings or lists of strings | yes |  |
-| [`def_vars`](#def_vars) | object of strings or lists of strings |  |  |
+| [`vars`](#vars) | object of strings or lists of strings (numbers and booleans for expressions) | yes |  |
+| [`def_vars`](#def_vars) | object of strings or lists of strings (numbers and booleans for expressions) |  |  |
 | [`inherit_vars`](#inherit_vars) | boolean |  | `true` |
 | [`envs`](#envs) | object of strings | yes |  |
 | [`def_envs`](#def_envs) | object of strings | yes |  |
@@ -44,8 +46,9 @@ An **inherited** property that is not set in a node gets the value of the parent
 | [`par`](#par) | list of nodes |  |  |
 | [`include`](#include) | string or list of strings |  |  |
 | [`for_vars`](#for_vars) | object of lists of strings (or list variable names) |  |  |
-| [`ifeq`](#ifeq) | object of strings or lists of strings |  |  |
-| [`ifneq`](#ifneq) | object of strings or lists of strings |  |  |
+| [`if`](#if) | expression |  |  |
+| [`ifeq`](#ifeq) | object of strings or lists of strings (numbers and booleans for expressions) |  |  |
+| [`ifneq`](#ifneq) | object of strings or lists of strings (numbers and booleans for expressions) |  |  |
 
 ## type
 
@@ -97,15 +100,15 @@ Value: string, inherited, default: `local`. See [the guide](../runners.md).
 
 ## vars
 
-Variables (name: value) for this node and its subtree. Values are strings or lists of strings, and can be used as {name} in other properties.
+Variables (name: value) for this node and its subtree. Values are strings or lists of strings, and can be used as {name} in other properties. Numbers and booleans can only be used in expressions.
 
-Value: object of strings or lists of strings, inherited. See [the guide](../variables.md#variables).
+Value: object of strings or lists of strings (numbers and booleans for expressions), inherited. See [the guide](../variables.md#variables).
 
 ## def_vars
 
 Default variable values: only used when the variable is not inherited from the parent. A variable cannot be in both vars and def_vars.
 
-Value: object of strings or lists of strings. See [the guide](../variables.md#default-variables).
+Value: object of strings or lists of strings (numbers and booleans for expressions). See [the guide](../variables.md#default-variables).
 
 ## inherit_vars
 
@@ -251,14 +254,20 @@ Repeat the sub-nodes for every combination of the listed variable values (lists 
 
 Value: object of lists of strings (or list variable names). See [the guide](../tree-files.md#for_vars).
 
+## if
+
+Keep the node only when the expression is true, e.g. vars.kind in ["uat", "prod"]. It is decided when the tree is loaded. It is an expression without a tag, and it is best in single quotes.
+
+Value: expression. See [the guide](../expressions.md#conditions).
+
 ## ifeq
 
 Include the node only if all of the given variables have the given values (an undefined variable is empty).
 
-Value: object of strings or lists of strings. See [the guide](../tree-files.md#conditions).
+Value: object of strings or lists of strings (numbers and booleans for expressions). See [the guide](../tree-files.md#conditions).
 
 ## ifneq
 
 Include the node only if all of the given variables differ from the given values (an undefined variable is empty).
 
-Value: object of strings or lists of strings. See [the guide](../tree-files.md#conditions).
+Value: object of strings or lists of strings (numbers and booleans for expressions). See [the guide](../tree-files.md#conditions).

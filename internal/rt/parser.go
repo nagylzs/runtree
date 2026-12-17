@@ -34,7 +34,7 @@ func ParseToDom(sources *Sources, filePath string, maxDepth uint) (*Tree, error)
 }
 
 // LoadNode loads a node from an arbitrary map of values and adds it into a tree.
-// If the node should be excluded ("ifeq" and "ifneq") then it returns a nil node.
+// If the node should be excluded ("if", "ifeq" and "ifneq") then it returns a nil node.
 // The returned errors are ParseErrors, with the position of the problem in the source file.
 func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree *Tree,
 	sources *Sources, filePath string,
@@ -65,16 +65,7 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 	// warnings about the references to undefined variables
 	reportUndefined := func() {
 		for _, r := range n.undefinedRefs {
-			msg := fmt.Sprintf("undefined variable {%s}", r.name)
-			if parent != nil && !n.InheritVars {
-				if _, ok := parent.Calculated.Vars[r.name]; ok {
-					msg += " (it is not inherited, because inherit_vars is false)"
-				}
-			} else if _, ok := n.Parsed.Vars[r.name]; ok && r.prop == "def_vars" {
-				msg += " (def_vars cannot use the vars of the same node)"
-			} else if sources.isIncluded() {
-				msg += ", it is not set where it is included"
-			}
+			msg := fmt.Sprintf("undefined variable {%s}", r.name) + undefinedVarHint(r.name, r.prop, n, parent, sources)
 			sources.warn(&ParseError{Pos: sources.refPos(raw, r), Message: msg, Node: pathOf(),
 				Code: CodeUndefinedVariable})
 		}
@@ -144,7 +135,7 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 	}
 
 	// the title is loaded first, so that errors about the id can show the title
-	n.Parsed.Title, err = getStringDef(raw, "title", "")
+	n.Parsed.Title, err = getStringDef(exprText(raw, "title", false), "title", "")
 	if err != nil {
 		report(err)
 	}
@@ -163,12 +154,12 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 		_ = tree.addNodeById(n)
 	}
 
-	n.Parsed.Description, err = getStringDef(raw, "description", "")
+	n.Parsed.Description, err = getStringDef(exprText(raw, "description", false), "description", "")
 	if err != nil {
 		report(err)
 	}
 
-	n.Parsed.CWD, err = getStringDef(raw, "cwd", "")
+	n.Parsed.CWD, err = getStringDef(exprText(raw, "cwd", false), "cwd", "")
 	if err != nil {
 		report(err)
 	}
@@ -181,7 +172,7 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 		}
 	}
 
-	n.Parsed.Runner, err = getStringDef(raw, "runner", "")
+	n.Parsed.Runner, err = getStringDef(exprText(raw, "runner", false), "runner", "")
 	if err != nil {
 		report(err)
 	}
@@ -216,6 +207,11 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 		report(err)
 	}
 
+	n.Parsed.If, n.Parsed.HasIf, err = loadIf(raw)
+	if err != nil {
+		report(err)
+	}
+
 	n.InheritVars, err = getBoolDef(raw, "inherit_vars", true)
 	if err != nil {
 		report(err)
@@ -225,17 +221,12 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 		report(propErrorf("def_vars", "cannot use def_vars when inherit_vars=false"))
 	}
 
-	n.Parsed.Envs, err = getStringStringMapDef(raw, "envs", nil)
+	n.Parsed.Envs, err = getStringStringMapDef(exprText(raw, "envs", false), "envs", nil)
 	if err != nil {
 		report(err)
 	}
 
-	n.Parsed.DefEnvs, err = getStringStringMapDef(raw, "def_envs", nil)
-	if err != nil {
-		report(err)
-	}
-
-	n.SystemEnvs, err = getBoolDef(raw, "system_envs", true)
+	n.Parsed.DefEnvs, err = getStringStringMapDef(exprText(raw, "def_envs", false), "def_envs", nil)
 	if err != nil {
 		report(err)
 	}
@@ -245,108 +236,122 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 		report(err)
 	}
 
-	n.Parsed.XLocks, err = getStringArrayDef(raw, "xlocks", nil)
+	n.Parsed.XLocks, err = getStringArrayDef(exprText(raw, "xlocks", true), "xlocks", nil)
 	if err != nil {
 		report(err)
 	}
 
-	n.Parsed.RLocks, err = getStringArrayDef(raw, "rlocks", nil)
+	n.Parsed.RLocks, err = getStringArrayDef(exprText(raw, "rlocks", true), "rlocks", nil)
 	if err != nil {
 		report(err)
 	}
 
-	n.Parsed.Provides, err = getStringArrayDef(raw, "provides", nil)
+	n.Parsed.Provides, err = getStringArrayDef(exprText(raw, "provides", true), "provides", nil)
 	if err != nil {
 		report(err)
 	}
 
-	n.Parsed.Requires, err = getStringArrayDef(raw, "requires", nil)
+	n.Parsed.Requires, err = getStringArrayDef(exprText(raw, "requires", true), "requires", nil)
 	if err != nil {
 		report(err)
 	}
 
-	// max_proc defaults to the parent's max_proc value, for the root node it is -1
-	dmp := -1
-	if parent != nil {
-		dmp = parent.MaxProc
-	}
-	n.MaxProc, err = getIntDef(raw, "max_proc", dmp)
-	if err != nil {
-		report(err)
-	}
-
-	// success_exit_codes defaults to the parent's value, for the root node it is [0]
-	dsc := []int{0}
-	if parent != nil {
-		dsc = parent.SuccessExitCodes
-	}
-	n.SuccessExitCodes, err = getExitCodesDef(raw, "success_exit_codes", dsc)
-	if err != nil {
-		report(err)
-	}
-
-	// timeout defaults to the parent's value, for the root node it is 0 (no limit)
-	var dto time.Duration
-	if parent != nil {
-		dto = parent.Timeout
-	}
-	n.Timeout, err = getDurationDef(raw, "timeout", dto)
-	if err != nil {
-		report(err)
-	}
-
-	st := "waiting"
-	if parent != nil {
-		st = strings.ToLower(StatusName(parent.Status))
-	}
-	st, err = getStringDef(raw, "status", st)
-	if err != nil {
-		report(err)
-	}
-	st = strings.TrimSpace(strings.ToLower(st))
-	if st == "waiting" {
-		n.Status = StatusWaiting
-	} else if st == "frozen" {
-		_, own := raw["status"]
-		n.Status, n.frozenInFile, n.frozenGate = StatusFrozen, true, own
-		if n.Type != TypeRun {
-			n.held = StatusFrozen
+	// The properties that are not strings. When they have expressions, they are loaded after the variables are
+	// calculated.
+	loadScalars := func(raw map[interface{}]interface{}) {
+		var err error
+		n.SystemEnvs, err = getBoolDef(raw, "system_envs", true)
+		if err != nil {
+			report(err)
 		}
-	} else {
-		report(propErrorf("status", "invalid status: %q (it can only be waiting or frozen)", st))
-		n.Status = StatusWaiting
+
+		// max_proc defaults to the parent's max_proc value, for the root node it is -1
+		dmp := -1
+		if parent != nil {
+			dmp = parent.MaxProc
+		}
+		n.MaxProc, err = getIntDef(raw, "max_proc", dmp)
+		if err != nil {
+			report(err)
+		}
+
+		// success_exit_codes defaults to the parent's value, for the root node it is [0]
+		dsc := []int{0}
+		if parent != nil {
+			dsc = parent.SuccessExitCodes
+		}
+		n.SuccessExitCodes, err = getExitCodesDef(raw, "success_exit_codes", dsc)
+		if err != nil {
+			report(err)
+		}
+
+		// timeout defaults to the parent's value, for the root node it is 0 (no limit)
+		var dto time.Duration
+		if parent != nil {
+			dto = parent.Timeout
+		}
+		n.Timeout, err = getDurationDef(raw, "timeout", dto)
+		if err != nil {
+			report(err)
+		}
+
+		st := "waiting"
+		if parent != nil {
+			st = strings.ToLower(StatusName(parent.Status))
+		}
+		st, err = getStringDef(raw, "status", st)
+		if err != nil {
+			report(err)
+		}
+		st = strings.TrimSpace(strings.ToLower(st))
+		if st == "waiting" {
+			n.Status = StatusWaiting
+		} else if st == "frozen" {
+			_, own := raw["status"]
+			n.Status, n.frozenInFile, n.frozenGate = StatusFrozen, true, own
+			if n.Type != TypeRun {
+				n.held = StatusFrozen
+			}
+		} else {
+			report(propErrorf("status", "invalid status: %q (it can only be waiting or frozen)", st))
+			n.Status = StatusWaiting
+		}
+
+		n.OnError, err = loadOnError(n, raw)
+		if err != nil {
+			report(err)
+		}
+		n.ChildrenOnError, err = loadChildrenOnError(n, raw)
+		if err != nil {
+			report(err)
+		}
+
+		n.Expanded, err = getBoolDef(raw, "expanded", false)
+		if err != nil {
+			report(err)
+		}
+
+		n.ExpandOnActive, err = getBoolDef(raw, "expand_on_active", true)
+		if err != nil {
+			report(err)
+		}
+
+		n.CollapseOnFinished, err = getBoolDef(raw, "collapse_on_finished", true)
+		if err != nil {
+			report(err)
+		}
+	}
+	scalarExpr := hasScalarExpr(raw)
+	if !scalarExpr {
+		loadScalars(raw)
 	}
 
-	n.OnError, err = loadOnError(n, raw)
+	n.Parsed.Args, err = getStringArrayDef(exprText(raw, "args", true), "args", nil)
 	if err != nil {
 		report(err)
 	}
-	n.ChildrenOnError, err = loadChildrenOnError(n, raw)
-	if err != nil {
-		report(err)
-	}
 
-	n.Expanded, err = getBoolDef(raw, "expanded", false)
-	if err != nil {
-		report(err)
-	}
-
-	n.ExpandOnActive, err = getBoolDef(raw, "expand_on_active", true)
-	if err != nil {
-		report(err)
-	}
-
-	n.CollapseOnFinished, err = getBoolDef(raw, "collapse_on_finished", true)
-	if err != nil {
-		report(err)
-	}
-
-	n.Parsed.Args, err = getStringArrayDef(raw, "args", nil)
-	if err != nil {
-		report(err)
-	}
-
-	n.Parsed.ArgsPrefix, err = getStringArrayDef(raw, "args_prefix", nil)
+	n.Parsed.ArgsPrefix, err = getStringArrayDef(exprText(raw, "args_prefix", true), "args_prefix", nil)
 	if err != nil {
 		report(err)
 	}
@@ -355,14 +360,25 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 	// It is crucial that you do not load/change additional node properties below this line,
 	// except for adding new sub-nodes.
 	ok, err := n.calculate(idx)
+	for _, err := range n.exprErrs {
+		report(err)
+	}
 	if err != nil {
 		// the variables are needed for the sub-nodes too, so they are not loaded
 		report(err)
 		return nil, nil
 	}
 	reportUndefined()
-	if !ok && loadInto == nil {
+	if !ok {
+		n.checkExprs(raw, sources, report)
+		if loadInto != nil {
+			// the object would replace the node that includes it, so that node is left out too
+			loadInto.leftOut = true
+		}
 		return nil, nil
+	}
+	if scalarExpr {
+		loadScalars(n.resolveScalars(raw, report))
 	}
 
 	// if we want to load this node into another one, then we copy all props here
@@ -431,6 +447,12 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 			err = includeSubNodes(n, inc, raw, tree, sources, filePath, maxDepth, idx, combination, hasForVars)
 			if err != nil {
 				report(err)
+			}
+			if n.leftOut {
+				if loadInto == nil {
+					*idx -= 1
+				}
+				return nil, nil
 			}
 		}
 
@@ -554,6 +576,19 @@ func caclForVars(raw map[interface{}]interface{}, n *Node, err error) (bool, map
 		avOk := false
 		inline := false // a list variable is calculated already
 
+		if e, ok := v.(Expression); ok {
+			r, err := n.Tree.evalExpr(string(e), exprVarsOf(n.Calculated.Vars), n.Calculated.Envs)
+			var items []string
+			if err == nil {
+				items, err = stringsResult(string(e), r, true)
+			}
+			if err != nil {
+				return false, nil, asPropertyError(err, "for_vars", k, -1)
+			}
+			v = toInterfaces(items)
+			avOk = true
+		}
+
 		sv, ok := v.(string)
 		if ok {
 			v2, ok := n.Calculated.Vars[sv]
@@ -568,7 +603,9 @@ func caclForVars(raw map[interface{}]interface{}, n *Node, err error) (bool, map
 			avOk = true
 		}
 
-		if !avOk {
+		if avOk && av == nil {
+			av = v.([]interface{}) // the result of an expression
+		} else if !avOk {
 			av, avOk = v.([]interface{})
 			inline = avOk
 		}
@@ -580,30 +617,51 @@ func caclForVars(raw map[interface{}]interface{}, n *Node, err error) (bool, map
 		}
 
 		// the values can contain the variables of this node
-		values := make([]interface{}, len(av))
+		values := make([]interface{}, 0, len(av))
 		for i, item := range av {
+			if e, ok := item.(Expression); ok && inline {
+				r, err := n.Tree.evalExpr(string(e), exprVarsOf(n.Calculated.Vars), n.Calculated.Envs)
+				var items []string
+				if err == nil {
+					items, err = stringsResult(string(e), r, false)
+				}
+				if err != nil {
+					return false, nil, asPropertyError(err, "for_vars", k, i)
+				}
+				values = append(values, toInterfaces(items)...)
+				continue
+			}
 			s, ok := item.(string)
 			if !ok {
 				return false, nil, propErrorf("for_vars", "invalid for_vars: %v: item %d is %s, expected a string", k, i+1,
 					describeValue(item))
 			}
 			if !inline {
-				values[i] = s
+				values = append(values, s)
 				continue
 			}
 			ref := undefinedRef{prop: "for_vars", key: k, item: i}
-			values[i], err = varEvalUndefined(s, n.Calculated.Vars, "", -1, func(_ string, _ int, name string) {
+			sv, err := varEvalUndefined(s, n.Calculated.Vars, "", -1, func(_ string, _ int, name string) {
 				ref.name = name
 				n.undefinedRefs = append(n.undefinedRefs, ref)
 			})
 			if err != nil {
 				return false, nil, propErrorf("for_vars", "invalid for_vars: %v: %v", k, err)
 			}
+			values = append(values, sv)
 		}
 		forVarsFinal[k] = values
 	}
 
 	return hasForVars, forVarsFinal, nil
+}
+
+func toInterfaces(items []string) []interface{} {
+	res := make([]interface{}, len(items))
+	for i, s := range items {
+		res[i] = s
+	}
+	return res
 }
 
 // loadOnError returns the on_error property of the node. When it is not specified, then it is inherited from the

@@ -202,7 +202,7 @@ func TestRawTagErrors(t *testing.T) {
 		msg       string
 	}{
 		{"tree:\n  args: !raw [echo]\n", 2, 9, "!raw can only be used for a string"},
-		{"tree:\n  args: [echo, !rwa x]\n", 2, 16, "unknown tag !rwa (only !raw is supported)"},
+		{"tree:\n  args: [echo, !rwa x]\n", 2, 16, "unknown tag !rwa (only !raw and !expr are supported)"},
 		{"tree:\n  vars:\n    !raw a: b\n  args: [echo]\n", 3, 5, "!raw can only be used for values"},
 	} {
 		dir := writeFiles(t, map[string]string{"tree.yaml": tc.source})

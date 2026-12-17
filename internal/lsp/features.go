@@ -57,6 +57,25 @@ func varRefAt(r []rune, col int) (name string, start, end int, ok bool) {
 	return "", 0, 0, false
 }
 
+var exprVarRe = regexp.MustCompile(`\bvars(?:\??\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*(?:"([^"]*)"|\'\'?([^\']*)\'\'?)\s*\])`)
+
+// exprVarAt returns the vars.name (or vars["name"]) reference of an expression at the character index col of a line
+func exprVarAt(r []rune, col int) (name string, start, end int, ok bool) {
+	line := string(r)
+	for _, m := range exprVarRe.FindAllStringSubmatchIndex(line, -1) {
+		start, end := len([]rune(line[:m[0]])), len([]rune(line[:m[1]]))
+		if col < start || col > end || start > 0 && (r[start-1] == '.' || r[start-1] == '{') {
+			continue
+		}
+		for g := 2; g < len(m); g += 2 {
+			if m[g] >= 0 {
+				return line[m[g]:m[g+1]], start, end, true
+			}
+		}
+	}
+	return "", 0, 0, false
+}
+
 // hover shows the values of the variable at the position, in the nodes that the line belongs to
 func (s *Server) hover(p TextDocumentPositionParams) *Hover {
 	path, err := uriToPath(p.TextDocument.URI)
@@ -65,7 +84,13 @@ func (s *Server) hover(p TextDocumentPositionParams) *Hover {
 	}
 	docs, _, last := s.snapshot()
 	r := []rune(lineAt(textOf(docs, path), p.Position.Line))
-	name, start, end, ok := varRefAt(r, runeIndex(r, p.Position.Character))
+	col := runeIndex(r, p.Position.Character)
+	name, start, end, ok := varRefAt(r, col)
+	label := "{" + name + "}"
+	if !ok {
+		name, start, end, ok = exprVarAt(r, col)
+		label = string(r[start:end])
+	}
 	if !ok || last == nil {
 		return nil
 	}
@@ -108,7 +133,7 @@ func (s *Server) hover(p TextDocumentPositionParams) *Hover {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "**{%s}**", name)
+	fmt.Fprintf(&b, "**%s**", label)
 	if len(entries) == 1 && len(entries[0].nodes) == 1 {
 		fmt.Fprintf(&b, " %s", entries[0].text)
 	} else {

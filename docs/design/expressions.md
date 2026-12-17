@@ -1,7 +1,7 @@
 # Design: computed values (`!expr`), conditions (`if`) and default environment variables (`def_envs`)
 
-Status: a plan (2026-12-17). Step 1 (`def_envs`) is done, the rest is not implemented. The expressions below were tried with
-[Expr](https://expr-lang.org) 1.18.2 (MIT license) and yaml.v3.
+Status: steps 1 and 2 are done (2026-12-17, see [Expressions](../expressions.md)), step 3 is a plan. The expressions
+were tried with [Expr](https://expr-lang.org) 1.18.2 (MIT license) and yaml.v3.
 
 ## What real trees need
 
@@ -137,4 +137,4 @@ strings changes what is substituted today, so it needs its own plan.
    can change when the file changes, and a new `seq` around a node changes its parent. The status, the exit code and the
    sub-nodes are not known at load time.
 
-Still open: whether a list is inserted into a list (the optional flag above). Proposed: yes.
+4. A list is inserted into a list (the optional flag above).
