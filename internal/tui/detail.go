@@ -36,15 +36,32 @@ type detail struct {
 	page  int  // the number of rows at the last draw
 	end   bool // the log is followed
 
+	names []tabName // in the header, for the mouse
+
 	log logRows
 }
 
-func (d *detail) scroll(up bool) {
-	lines := max(d.page/2, 1)
-	if up {
-		d.top, d.end = d.top-lines, false
-	} else {
-		d.top += lines // view limits it
+// scroll scrolls by a number of rows, up when it is negative
+func (d *detail) scroll(rows int) {
+	if rows < 0 {
+		d.end = false
+	}
+	d.top += rows // view limits it
+}
+
+// tabName is where the name of a tab is in the header
+type tabName struct {
+	tab      tab
+	from, to int
+}
+
+// click shows the tab whose name is at a column
+func (d *detail) click(x int) {
+	for _, n := range d.names {
+		if x >= n.from && x < n.to {
+			d.tab = n.tab
+			return
+		}
 	}
 }
 
@@ -95,16 +112,20 @@ func (d *detail) view(n *rt.Node, w, h int) []string {
 		}
 	}
 	has := [tabCount]bool{n.Type == rt.TypeRun, true, d.log.count > 0, description != "", len(vars) > 0, len(envs) > 0}
-	header := split(tabNames(labels, short, has, d.tab, w-5), position, w)
+	var names string
+	names, d.names = tabNames(labels, short, has, d.tab, w-5)
+	header := split(names, position, w)
 	return append([]string{header, ""}, rows[d.top:min(d.top+d.page, len(rows))]...)
 }
 
 // tabNames is the row of the tabs, the empty ones are gray. Where they do not fit, it has their short names, or only the
-// one that is shown.
-func tabNames(labels, short [tabCount]string, has [tabCount]bool, shown tab, w int) string {
+// one that is shown, then the places are nil.
+func tabNames(labels, short [tabCount]string, has [tabCount]bool, shown tab, w int) (string, []tabName) {
 	var names []string
+	var places []tabName
 	width := 0
 	for t, label := range labels {
+		places = append(places, tabName{tab(t), width, width + len(label) + 2})
 		width += len(label) + 3
 		switch {
 		case tab(t) == shown:
@@ -120,9 +141,9 @@ func tabNames(labels, short [tabCount]string, has [tabCount]bool, shown tab, w i
 		if labels != short {
 			return tabNames(short, short, has, shown, w)
 		}
-		return names[shown] + styleDim.Render(fmt.Sprintf(" %d of %d", shown+1, tabCount))
+		return names[shown] + styleDim.Render(fmt.Sprintf(" %d of %d", shown+1, tabCount)), nil
 	}
-	return strings.Join(names, " ")
+	return strings.Join(names, " "), places
 }
 
 // textRows breaks a text to rows, without its control characters

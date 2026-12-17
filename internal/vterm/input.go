@@ -32,13 +32,8 @@ func (q *inputQueue) readFrom(r io.Reader) {
 	buf := make([]byte, 4096)
 	for {
 		n, err := r.Read(buf)
+		q.add(buf[:n])
 		q.lock.Lock()
-		if len(q.data)+n <= maxQueued {
-			q.data = append(q.data, buf[:n]...)
-		} else if !q.dropped {
-			q.dropped = true
-			slog.Warn("the process does not read its input, the rest of it is dropped")
-		}
 		q.ended = q.ended || err != nil
 		q.changed.Signal()
 		ended := q.ended
@@ -47,6 +42,19 @@ func (q *inputQueue) readFrom(r io.Reader) {
 			return
 		}
 	}
+}
+
+// add queues input for the process
+func (q *inputQueue) add(input []byte) {
+	q.lock.Lock()
+	defer q.lock.Unlock()
+	if len(q.data)+len(input) <= maxQueued {
+		q.data = append(q.data, input...)
+	} else if !q.dropped {
+		q.dropped = true
+		slog.Warn("the process does not read its input, the rest of it is dropped")
+	}
+	q.changed.Signal()
 }
 
 // resize queues the size of the terminal, only the last one is sent

@@ -63,6 +63,7 @@ func Run(args config.TUICLIArgs, fileArg string) int {
 	}
 
 	m := newModel(tree, focusKey, args.ExitOnFinish)
+	m.noMouse = args.NoMouse
 	var output rt.OutputRecorder = m.terms
 	if args.LogDB != "" {
 		var db *logdb.DB

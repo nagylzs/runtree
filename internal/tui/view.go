@@ -15,6 +15,9 @@ import (
 func (m *model) View() tea.View {
 	var v tea.View
 	v.AltScreen = true
+	if !m.noMouse {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	if m.w <= 0 || m.h <= 0 {
 		return v
 	}
@@ -27,7 +30,7 @@ func (m *model) View() tea.View {
 	var cursor *vterm.Cursor
 	var node []string
 	x := 0
-	if m.split() || m.inTerm || m.dialog != nil || m.detail.tab != tabTerminal {
+	if m.paneShown() {
 		w, _ := m.terminalSize()
 		node, cursor = m.nodeRows(w, h)
 	}
@@ -71,6 +74,9 @@ func (m *model) treeView(w, h int) []string {
 	return rows
 }
 
+// indent is the column of the arrow of a row, or of its mark
+func (m *model) indent(l treeLine, w int) int { return min(l.depth*2, w/2) }
+
 func (m *model) treeRow(l treeLine, w int) string {
 	r := nodeview.NewRow(l.node)
 	arrow := "  "
@@ -81,7 +87,7 @@ func (m *model) treeRow(l treeLine, w int) string {
 	} else if r.HasChild {
 		arrow = "▸ "
 	}
-	indent := strings.Repeat(" ", min(l.depth*2, w/2)) + arrow
+	indent := strings.Repeat(" ", m.indent(l, w)) + arrow
 	mark, title, right := statusMarks[r.Status]+" ", oneLine(r.Title), r.Elapsed
 	if strings.Contains(right, " ") && w < 2*minSplitWidth { // the total time is only in the header then
 		right, _, _ = strings.Cut(right, " ")
@@ -202,7 +208,7 @@ func (m *model) footer(w int) string {
 	case m.inTerm:
 		left = styleSelected.Render(" TERMINAL ") + " " + focus + " back to the tree"
 		if term := m.terms.get(m.sel); term != nil && term.Closed() {
-			left += "   (the process has exited)"
+			left = styleSelected.Render(" EXITED ") + " Esc back to the tree"
 		}
 	case m.detail.tab != tabTerminal:
 		left = "Tab next   PgUp PgDn scroll   Esc back   o operations   ? keys"
@@ -216,16 +222,25 @@ func (m *model) footer(w int) string {
 		}
 	}
 
-	counts := nodeview.NavModeCounts(m.tree.Nodes, m.nav.onlyRun)
 	var attention []string
+	for _, c := range m.attention() {
+		attention = append(attention, c.text)
+	}
+	return split(left, strings.Join(attention, attentionSpace), w)
+}
+
+// attention counts the failed and the paused nodes, see nodeview.AttentionModes. It must be called with the tree locked.
+func (m *model) attention() []attentionCount {
+	counts := nodeview.NavModeCounts(m.tree.Nodes, m.nav.onlyRun)
+	var attention []attentionCount
 	for _, mode := range nodeview.AttentionModes {
 		if n := counts[mode]; n > 0 {
 			st := nodeview.NavModeToStatus(mode)
-			attention = append(attention, statusStyle(st).Render(fmt.Sprintf("%s %d %s", statusMarks[st], n,
-				strings.ToLower(nodeview.NavModeName(mode)))))
+			attention = append(attention, attentionCount{mode, statusStyle(st).Render(fmt.Sprintf("%s %d %s",
+				statusMarks[st], n, strings.ToLower(nodeview.NavModeName(mode))))})
 		}
 	}
-	return split(left, strings.Join(attention, "  "), w)
+	return attention
 }
 
 // oneLine replaces the control characters of a text (e.g. line breaks) with spaces

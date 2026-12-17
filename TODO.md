@@ -273,9 +273,10 @@ for the gaps below.
 2. Done: the first version, `runtree-tui` (docs/tui.md, `internal/tui`, `internal/vterm`): the tree, the terminal, the
    operations, a key that moves the focus between them, quitting with a confirmation.
 3. Done: the search, the lists by status, the question before pasting several lines. Tested on macOS and Windows 11.
-4. Done: the details of a node (properties, log, description, vars, envs), tested only on Linux.
-5. Next: the mouse, the Homebrew formula.
-6. Later: themes, configurable, or at least two predefined ones with a high contrast, for dark and for light backgrounds.
+4. Done: the details of a node (properties, log, description, vars, envs). Tested on macOS and Windows 11.
+5. Done: the mouse, tested only on Linux.
+6. Next: the Homebrew formula.
+7. Later: themes, configurable, or at least two predefined ones with a high contrast, for dark and for light backgrounds.
    Now one set of colors has to work on both (`style.go`). The theme could be an option (like `--appearance` of the
    GUI), or come from the background color that the terminal tells (OSC 11; not tested yet if it works on Windows).
 

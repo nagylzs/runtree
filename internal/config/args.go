@@ -50,6 +50,7 @@ type TUICLIArgs struct {
 	RunArgs
 	ExitOnFinish bool   `long:"exit-on-finish" description:"Exit 10 seconds after the root node is finished (unless a key is pressed); the exit code is 0 when the root is Success, 2 when it is Failed, 3 when runtree-tui was closed before it finished"`
 	FocusKey     string `long:"focus-key" value-name:"KEY" default:"ctrl+g" description:"The key that moves the focus between the tree and the terminal, the processes cannot get it: e.g. ctrl+g, ctrl+] or f12"`
+	NoMouse      bool   `long:"no-mouse" description:"Do not use the mouse, so that it selects text as without runtree-tui (the m key turns it on and off)"`
 }
 
 const DefaultListenAddress = ":5000"

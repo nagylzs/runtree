@@ -49,12 +49,14 @@ type model struct {
 	w, h    int
 	started bool // the tree runs, the size of the terminals is known
 
-	sel    *rt.Node
-	nav    navigator
-	inTerm bool
-	detail detail
-	zoom   bool // one thing at a time, see minSplitWidth
-	dialog dialog
+	sel     *rt.Node
+	nav     navigator
+	inTerm  bool
+	detail  detail
+	noMouse bool            // the mouse selects text, see toggleMouse
+	drag    *vterm.Terminal // a mouse button is held down, its process gets the events
+	zoom    bool            // one thing at a time, see minSplitWidth
+	dialog  dialog
 
 	stopping bool
 	stopped  []*rt.Node // their processes ran when runtree-tui started to quit
@@ -138,6 +140,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Quit
 	case tea.KeyPressMsg:
 		cmd = m.key(msg)
+	case tea.MouseMsg:
+		cmd = m.mouse(msg)
 	case tea.PasteMsg:
 		m.paste(msg.Content)
 	}
@@ -157,6 +161,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	m.show("") // the user has seen the last message
+	m.nav.scrolled = false
 	k := msg.String()
 	if m.dialog != nil {
 		var cmd tea.Cmd
@@ -182,6 +187,11 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 func (m *model) terminalKey(msg tea.KeyPressMsg, k string) {
 	term := m.terms.get(m.sel)
 	if term == nil {
+		return
+	}
+	if k == "esc" && term.Closed() {
+		// The other keys still do nothing: the ones that come too late must not be commands of the tree.
+		m.focusTerminal(false)
 		return
 	}
 	if k = strings.TrimPrefix(k, "shift+"); k == "pgup" || k == "pgdown" {
@@ -222,7 +232,11 @@ func (m *model) paste(text string) {
 // scroll scrolls the terminal of the selected node, or the tab that is shown, by half a page
 func (m *model) scroll(k string) {
 	if m.detail.tab != tabTerminal {
-		m.detail.scroll(k == "pgup")
+		rows := max(m.detail.page/2, 1)
+		if k == "pgup" {
+			rows = -rows
+		}
+		m.detail.scroll(rows)
 		return
 	}
 	if term := m.terms.get(m.sel); term != nil {
@@ -301,6 +315,8 @@ func (m *model) treeKey(k string) tea.Cmd {
 	case "z":
 		m.zoom = !m.zoom
 		m.resizeTerminals()
+	case "m":
+		m.toggleMouse()
 	case "?", "f1":
 		m.dialog = &helpDialog{}
 	case "q", "ctrl+c":

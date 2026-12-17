@@ -28,8 +28,9 @@ It is new, and it does not have everything that the [GUI](gui.md) has. See [what
 ## The tree and the terminal
 
 The keys go either to the tree or to the terminal. **Ctrl+G** moves between them; while you are in the terminal, the
-status line shows `TERMINAL`, and every other key goes to the process, Ctrl+C too. They go there also after the process
-has exited, so that a key that comes too late is not a command of the tree.
+status line shows `TERMINAL`, and every other key goes to the process, Ctrl+C too. When the
+process has exited, the status line shows `EXITED`, and Esc goes back to the tree too. The other keys do nothing then, so
+that a key that comes too late is not a command of the tree.
 
 | Key in the tree | What it does |
 |-----------------|--------------|
@@ -45,6 +46,7 @@ has exited, so that a key that comes too late is not a command of the tree.
 | `!`, `x` | the list of the paused nodes, of the failed nodes; once more: back to the tree |
 | Esc | back to the terminal from the details, then to the whole tree from a search or a list |
 | PgUp, PgDn | scroll the terminal or the details (while you are in the terminal: Shift+PgUp, Shift+PgDn) |
+| `m` | give the [mouse](#the-mouse) back to your terminal, e.g. to select text; once more: use it here again |
 | `z` | show one thing at a time, the tree or the terminal; windows narrower than 60 columns always work like this |
 | `?`, F1 | the list of the keys (↑ ↓ scroll it) |
 | `q`, Ctrl+C | quit |
@@ -61,6 +63,18 @@ text are dropped.
 
 A terminal keeps the last 10000 lines. The processes get `TERM=xterm-256color` on the local runner, whatever terminal
 `runtree-tui` runs in.
+
+## The mouse
+
+- A click selects a node, and one on its arrow (`▸` `▾`) expands or collapses it. The wheel scrolls the tree.
+- A click into the terminal moves the focus there. A program that uses the mouse (e.g. `htop`, or vim with `mouse=a`)
+  gets the clicks and the wheel; for the others the wheel scrolls the history of the terminal, or sends the arrow keys
+  to a full screen program like `less`.
+- The names of the [details](#the-details), the items of the menus, and the numbers of the failed and the paused nodes
+  in the status line can be clicked too.
+
+While `runtree-tui` uses the mouse, most terminals select text only with Shift (Option in some terminals on macOS). `m`
+turns the mouse off and on, and with `--no-mouse` it is off at the start.
 
 ## The details
 
@@ -118,7 +132,8 @@ The messages of the log would be written over the screen, so they are printed wh
 
 ## What is missing
 
-- The mouse. The selection of text is the one of the terminal that you use.
+- Copying text: the selection is the one of the terminal that you use, so it takes the tree next to the terminal too
+  (to see only the terminal, press `z` in the tree, then Enter).
 - A few rare sequences in the terminals: the insert mode (`ESC [ 4 h`) and the second character set (SO and SI). When the
   window gets narrower, the long lines that are already there are cut, not wrapped.
 - **Windows is experimental.** Ctrl+Space cannot be typed (the input library reports every press of Shift, Ctrl and

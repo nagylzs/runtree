@@ -24,6 +24,8 @@ type navigator struct {
 
 	row int // of the selected node; it stays when the node disappears from a list, e.g. because it was run again
 	top int // the first row on the screen
+
+	scrolled bool // with the wheel: the selected node may be off the screen until the next key
 }
 
 func newNavigator(tree *rt.Tree) navigator {
@@ -34,6 +36,12 @@ func newNavigator(tree *rt.Tree) navigator {
 		nav.texts[n] = nodeview.SearchText(n) // it does not change
 	}
 	return nav
+}
+
+// scroll scrolls the rows without changing the selection, keepSelectionVisible limits it
+func (nav *navigator) scroll(rows int) {
+	nav.top += rows
+	nav.scrolled = true
 }
 
 // wholeTree tells if the tree is shown with the nodes that are expanded, not a list or the result of a search
@@ -138,7 +146,9 @@ func (m *model) keepSelectionVisible() {
 		m.nav.row = i
 	}
 	m.nav.row = max(min(m.nav.row, len(lines)-1), 0)
-	m.nav.top = max(min(m.nav.top, m.nav.row), m.nav.row-rows+1)
+	if !m.nav.scrolled {
+		m.nav.top = max(min(m.nav.top, m.nav.row), m.nav.row-rows+1)
+	}
 	m.nav.top = max(min(m.nav.top, len(lines)-rows), 0)
 }
 
@@ -146,6 +156,7 @@ func (m *model) keepSelectionVisible() {
 // was found is selected; in the whole tree, the parents of the selected node are expanded.
 func (m *model) setView(mode nodeview.NavMode, search string) {
 	m.showTree()
+	m.nav.scrolled = false
 	m.nav.mode, m.nav.search, m.nav.query = mode, search, nodeview.ParseQuery(search)
 	m.tree.Lock("tui view of the nodes")
 	defer m.tree.UnLock()

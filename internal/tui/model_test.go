@@ -254,13 +254,16 @@ func TestTerminalFocus(t *testing.T) {
 		t.Error("typing did not scroll to the end")
 	}
 	for range 2 {
-		for _, k := range []string{"q", "down", "o", "ctrl+c", "?", "z"} {
+		for _, k := range []string{"q", "down", "o", "ctrl+c", "?", "z", "enter"} {
 			press(t, m, k)
 			if !m.inTerm || m.sel != db || m.dialog != nil || m.zoom || m.stopping {
 				t.Fatalf("%s was a command", k)
 			}
 		}
 		_ = term.Close()
+	}
+	if last := screen(t, m)[9]; !strings.Contains(last, "EXITED  Esc back") || strings.Contains(last, "TERMINAL") {
+		t.Errorf("status line after the exit: %q", last)
 	}
 	press(t, m, "pgup") // nothing else needs it now
 	if term.Scrolled() == 0 {
@@ -269,6 +272,23 @@ func TestTerminalFocus(t *testing.T) {
 	press(t, m, "ctrl+g", "down")
 	if m.inTerm || m.sel == db {
 		t.Error("the focus key did not leave the terminal")
+	}
+}
+
+// Esc goes to the process while it runs, then it leaves the terminal
+func TestEscInTerminal(t *testing.T) {
+	m := newTestModel(t, testTree, 100, 10)
+	typed := &typedInput{}
+	term := addTerminal(m, node(t, m, "db"), "$ ")
+	term.Attach(typed)
+	press(t, m, "down", "enter", "esc")
+	typed.wait(t, "\x1b")
+	if !m.inTerm {
+		t.Fatal("Esc left the terminal of a running process")
+	}
+	_ = term.Close()
+	if press(t, m, "esc"); m.inTerm || m.sel.Id != "db" {
+		t.Errorf("after the exit: in the terminal %v, %s is selected", m.inTerm, m.sel.Id)
 	}
 }
 

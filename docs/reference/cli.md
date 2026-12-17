@@ -86,6 +86,7 @@ Runs the tree in a text terminal (see [the text mode interface](../tui.md)).
 | `--version` | print the version, and exit |
 | `--check` | only check the tree file and the files it includes, and exit |
 | `--focus-key=KEY` | the key that moves between the tree and the terminal (`ctrl+g` by default): `f1`-`f12`, or `ctrl+` with a letter or `]`, `\`, `^`, `_` (not `c`, `h`, `i`, `j`, `m`) |
+| `--no-mouse` | do not use the mouse, so that it selects text as without `runtree-tui` (the `m` key turns it on and off) |
 | `--exit-on-finish` | exit 10 seconds after the root node is finished, unless a key is pressed; the exit code tells how the tree ended |
 | `--max-depth=N` | the maximum depth of the tree, and of the includes (30 by default) |
 | `--runner=ADDRESS` | the runner of the nodes that do not specify one (`local` by default) |

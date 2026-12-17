@@ -46,6 +46,7 @@ type Terminal struct {
 	em       *cvt.Emulator // nil after Close
 	w, h     int           // the size that was asked for, the emulator gets it when seq is at its ground state
 	seq      sequence
+	mouse    mouseModes
 	history  []string // the lines that scrolled off the screen, rendered
 	scroll   int      // how many lines the view is scrolled back
 	lastRows []string // the screen after Close
@@ -64,6 +65,14 @@ func New(w, h int, onChange func()) *Terminal {
 			t.history, t.scroll = nil, 0
 		}
 		return false // cvt clears the screen
+	})
+	t.em.SetCallbacks(cvt.Callbacks{
+		EnableMode:  func(mode ansi.Mode) { t.mouse.set(mode, true) },
+		DisableMode: func(mode ansi.Mode) { t.mouse.set(mode, false) },
+	})
+	t.em.RegisterEscHandler('c', func() bool { // a full reset, e.g. reset(1)
+		t.mouse = mouseModes{}
+		return false // cvt does the rest
 	})
 	go t.input.readFrom(t.em)
 	return t
@@ -205,9 +214,9 @@ func (t *Terminal) Paste(text string) {
 	}
 }
 
-// CleanPaste returns the input of a pasted text, see Paste: its line breaks are CRs. On Windows the input library puts a NUL before the characters
-// that need Shift, Ctrl or AltGr (see cleanKey), and it gives both CR and LF as LF. LF is a key with Ctrl there, so it has
-// a NUL, and CR has not: this way CR LF is one line break, and an empty line is kept.
+// CleanPaste returns the input of a pasted text, see Paste: its line breaks are CRs. On Windows the input library puts a
+// NUL before the characters that need Shift, Ctrl or AltGr (see cleanKey), and it gives both CR and LF as LF. LF is a key
+// with Ctrl there, so it has a NUL, and CR has not: this way CR LF is one line break, and an empty line is kept.
 func CleanPaste(text string) string {
 	if strings.Contains(text, "\x00") {
 		text = strings.NewReplacer("\x00\n", "\n", "\n", "\r").Replace(text)

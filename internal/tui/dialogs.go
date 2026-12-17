@@ -28,6 +28,8 @@ type menu struct {
 	text  string
 	items []menuItem
 	sel   int
+
+	first, top, shown int // the row of the first item that is shown, its index, and their number (for the mouse)
 }
 
 type menuItem struct {
@@ -63,6 +65,15 @@ func (d *menu) key(m *model, k string) (dialog, tea.Cmd) {
 	return d, nil
 }
 
+func (d *menu) click(m *model, row int) dialog {
+	i := row - d.first
+	if i < 0 || i >= d.shown {
+		return d
+	}
+	d.sel = d.top + i
+	return d.choose(m, d.sel)
+}
+
 func (d *menu) choose(m *model, i int) dialog {
 	it := d.items[i]
 	if it.checked != nil {
@@ -83,7 +94,8 @@ func (d *menu) view(_ *model, w, h int) []string {
 	room := max(h-len(rows)-2, 1) // for the items
 	var detail []string
 	top := max(min(d.sel-room/2, len(d.items)-room), 0)
-	for i := top; i < min(top+room, len(d.items)); i++ {
+	d.first, d.top, d.shown = len(rows), top, min(room, len(d.items)-top)
+	for i := top; i < top+d.shown; i++ {
 		it := d.items[i]
 		s := "  "
 		if it.key != "" {
@@ -356,6 +368,7 @@ func (d *helpDialog) view(m *model, w, h int) []string {
 		{"v", "all the lists"},
 		{"Esc", "back to the terminal, then to the whole tree"},
 		{"PgUp PgDn", "scroll the terminal or the tab (with Shift while typing into it)"},
+		{"m", "let the mouse select text, or use it here again"},
 		{"z", "show one thing at a time: the tree, or the terminal"},
 		{"q  Ctrl+C", "quit"},
 	} {
