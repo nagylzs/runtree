@@ -75,11 +75,16 @@ var NodeProperties = []Property{
 	{Name: "envs", Kind: KindStringMap, Inherited: true,
 		Description: "Environment variables (name: value) for the processes of this subtree. The values can use " +
 			"variables, and {NAME} of the inherited envs."},
+	{Name: "def_envs", Kind: KindStringMap, Inherited: true,
+		Description: "Default environment variables (name: value) for the processes of this subtree: the runner sets " +
+			"them when they are missing or empty in the environment of the process (its own environment, updated with " +
+			"envs). An inherited default is used instead of the node's own. The values can use variables, and {NAME} " +
+			"of the inherited envs."},
 	{Name: "system_envs", Kind: KindBool, Default: "true",
 		Description: "Use the environment of the runner (runtree's own for the local runner) as a base environment " +
 			"for the processes."},
 	{Name: "inherit_envs", Kind: KindBool, Default: "true",
-		Description: "Inherit the environment variables (envs) of the parent node."},
+		Description: "Inherit the environment variables (envs and def_envs) of the parent node."},
 	{Name: "xlocks", Kind: KindStringList,
 		Description: "Names of resources that are locked exclusively while the node is running or paused: no other " +
 			"node can lock them meanwhile. A name cannot be in the rlocks of the node too (also inherited ones). " +

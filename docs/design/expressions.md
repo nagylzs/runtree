@@ -1,6 +1,6 @@
 # Design: computed values (`!expr`), conditions (`if`) and default environment variables (`def_envs`)
 
-Status: a plan (2026-12-17), nothing of it is implemented. The expressions below were tried with
+Status: a plan (2026-12-17). Step 1 (`def_envs`) is done, the rest is not implemented. The expressions below were tried with
 [Expr](https://expr-lang.org) 1.18.2 (MIT license) and yaml.v3.
 
 ## What real trees need

@@ -2,6 +2,7 @@ package runner
 
 import (
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -46,6 +47,32 @@ func environ() []string {
 	})
 	for name, value := range setEnv {
 		env = append(env, name+"="+value)
+	}
+	return env
+}
+
+// addDefaultEnv adds the variables of defaults (NAME=value) that are missing or empty in env. Of the ones with the same
+// name in env, the last one counts (like for the process).
+func addDefaultEnv(env, defaults []string) []string {
+	if len(defaults) == 0 {
+		return env
+	}
+	key := func(name string) string {
+		if runtime.GOOS == "windows" { // Path and PATH are the same
+			return strings.ToUpper(name)
+		}
+		return name
+	}
+	values := make(map[string]string, len(env))
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		values[key(name)] = value
+	}
+	env = slices.Clone(env)
+	for _, kv := range defaults {
+		if name, _, _ := strings.Cut(kv, "="); values[key(name)] == "" {
+			env = append(env, kv)
+		}
 	}
 	return env
 }

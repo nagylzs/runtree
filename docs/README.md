@@ -12,8 +12,8 @@ Read these in order the first time; each page builds on the previous ones.
 1. [Getting started](getting-started.md): install runtree and run the first trees
 2. [Writing tree files](tree-files.md): nodes, `run` / `seq` / `par`, short forms, `include`, `for_vars`, conditions,
    checking a tree
-3. [Variables and the environment](variables.md): `vars`, `def_vars`, substitution, raw strings, `envs`, `cwd`,
-   `args_prefix`
+3. [Variables and the environment](variables.md): `vars`, `def_vars`, substitution, raw strings, `envs`, `def_envs`,
+   `cwd`, `args_prefix`
 4. [How a tree runs](execution.md): statuses, the scheduler, errors and `on_error`, exit codes, `max_proc`, frozen
    nodes
 5. [Dependencies and locks](coordination.md): `provides` / `requires`, `xlocks` / `rlocks`

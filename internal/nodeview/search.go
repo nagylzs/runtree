@@ -101,6 +101,9 @@ func SearchText(n *rt.Node) Text {
 	for _, name := range slices.Sorted(maps.Keys(c.Envs)) {
 		fields = append(fields, name+"="+c.Envs[name])
 	}
+	for _, name := range slices.Sorted(maps.Keys(c.DefEnvs)) {
+		fields = append(fields, name+"="+c.DefEnvs[name])
+	}
 	for _, s := range []*set.Set[string]{c.Provides, c.Requires, c.XLocks, c.RLocks} {
 		if s != nil {
 			fields = append(fields, s.List()...)

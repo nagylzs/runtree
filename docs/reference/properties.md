@@ -6,7 +6,7 @@
 The properties of the nodes in tree files. The guide explains how they work together: [writing tree
 files](../tree-files.md), [variables](../variables.md), [how a tree runs](../execution.md).
 
-An **inherited** property that is not set in a node gets the value of the parent node. Variables (`{name}`) can be used in the strings of `title`, `description`, `args`, `args_prefix`, `cwd`, `envs`, `runner`, `xlocks`, `rlocks`, `provides`, `requires`, `ifeq`, `ifneq`, `for_vars`, `vars` and `def_vars`.
+An **inherited** property that is not set in a node gets the value of the parent node. Variables (`{name}`) can be used in the strings of `title`, `description`, `args`, `args_prefix`, `cwd`, `envs`, `def_envs`, `runner`, `xlocks`, `rlocks`, `provides`, `requires`, `ifeq`, `ifneq`, `for_vars`, `vars` and `def_vars`.
 
 | Property | Value | Inherited | Default |
 |----------|-------|:---------:|---------|
@@ -22,6 +22,7 @@ An **inherited** property that is not set in a node gets the value of the parent
 | [`def_vars`](#def_vars) | object of strings or lists of strings |  |  |
 | [`inherit_vars`](#inherit_vars) | boolean |  | `true` |
 | [`envs`](#envs) | object of strings | yes |  |
+| [`def_envs`](#def_envs) | object of strings | yes |  |
 | [`system_envs`](#system_envs) | boolean |  | `true` |
 | [`inherit_envs`](#inherit_envs) | boolean |  | `true` |
 | [`xlocks`](#xlocks) | list of strings |  |  |
@@ -118,6 +119,12 @@ Environment variables (name: value) for the processes of this subtree. The value
 
 Value: object of strings, inherited. See [the guide](../variables.md#environment).
 
+## def_envs
+
+Default environment variables (name: value) for the processes of this subtree: the runner sets them when they are missing or empty in the environment of the process (its own environment, updated with envs). An inherited default is used instead of the node's own. The values can use variables, and {NAME} of the inherited envs.
+
+Value: object of strings, inherited. See [the guide](../variables.md#default-environment-variables).
+
 ## system_envs
 
 Use the environment of the runner (runtree's own for the local runner) as a base environment for the processes.
@@ -126,7 +133,7 @@ Value: boolean, default: `true`. See [the guide](../variables.md#environment).
 
 ## inherit_envs
 
-Inherit the environment variables (envs) of the parent node.
+Inherit the environment variables (envs and def_envs) of the parent node.
 
 Value: boolean, default: `true`. See [the guide](../variables.md#environment).
 

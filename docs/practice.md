@@ -192,9 +192,9 @@ args: [sh, -c, "for dom in a b; do
 
 Write the `;` separators (`rsync ... || exit $?; done`), or use a block scalar (`|`), which keeps the line breaks.
 
-**`envs` and `ssh` in the command.** With `args: [ssh, host, ...]` on the local runner, `envs` are set for the local
-`ssh` process, and ssh does not pass them to the host. Use an [ssh runner](runners.md#ssh-runners), or put the
-variables into the remote command.
+**`envs` and `ssh` in the command.** With `args: [ssh, host, ...]` on the local runner, `envs` and
+`def_envs` are set for the local `ssh` process, and ssh does not pass them to the host. Use an [ssh
+runner](runners.md#ssh-runners), or put the variables into the remote command.
 
 **`for_vars` variables in inherited properties.** An `args_prefix`, `cwd` or `runner` next to a `for_vars` cannot use
 the `for_vars` variables: set them in the repeated sub-nodes (see [where the values are

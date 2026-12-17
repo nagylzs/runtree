@@ -164,6 +164,63 @@ tree:
 	}
 }
 
+// def_envs are inherited like envs, but an inherited default is used instead of the own one (like with def_vars), unless
+// it is empty. Their values can use the variables and the inherited envs. They are not in Envs.
+func TestDefEnvs(t *testing.T) {
+	tree := loadTestTree(t, `
+tree:
+  id: root
+  vars: {team: ops}
+  envs: {STAGE: dev}
+  def_envs:
+    BUILDER: "{team}-desktop"
+    EMPTY: ""
+  seq:
+    - id: plain
+      args: ["true"]
+    - id: own
+      def_envs: {BUILDER: other, EMPTY: "x", LABEL: "{team} {STAGE}"}
+      args: ["true"]
+    - id: clean
+      inherit_envs: false
+      def_envs: {ONLY: "1"}
+      args: ["true"]
+    - id: object
+      include: object
+object:
+  def_envs: {BUILDER: object, MODE: fast}
+  args: ["true"]
+`)
+	for id, want := range map[string]map[string]string{
+		"root":   {"BUILDER": "ops-desktop", "EMPTY": ""},
+		"plain":  {"BUILDER": "ops-desktop", "EMPTY": ""},
+		"own":    {"BUILDER": "ops-desktop", "EMPTY": "x", "LABEL": "ops dev"},
+		"clean":  {"ONLY": "1"},
+		"object": {"BUILDER": "ops-desktop", "EMPTY": "", "MODE": "fast"},
+	} {
+		c := tree.NodeById[id].Calculated
+		if !maps.Equal(c.DefEnvs, want) {
+			t.Errorf("%s def_envs: %v, want %v", id, c.DefEnvs, want)
+		}
+		if _, ok := c.Envs["BUILDER"]; ok {
+			t.Errorf("%s: a default is in envs: %v", id, c.Envs)
+		}
+	}
+}
+
+func TestDefEnvsErrors(t *testing.T) {
+	for value, want := range map[string]string{
+		"[a]":        ":2:13: invalid def_envs: it is a list, expected an object (name: value)",
+		"{PORT: 22}": ":2:20: invalid def_envs: the value of PORT is a number, expected a string (put it in quotes)",
+		`{A: "{l}"}`: ":2:17: cannot substitute {l}: it is a list",
+	} {
+		_, err := parseTestTree(t, "tree:\n  def_envs: "+value+"\n  vars: {l: [a]}\n  args: [\"true\"]\n")
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("def_envs: %s: the error is %v, want %q", value, err, want)
+		}
+	}
+}
+
 func TestCWD(t *testing.T) {
 	tree := loadTestTree(t, `
 tree:

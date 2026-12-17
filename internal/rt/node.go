@@ -86,6 +86,7 @@ type Parsed struct {
 	Title       string
 	Description string
 	Envs        map[string]string
+	DefEnvs     map[string]string
 	Args        []string
 	ArgsPrefix  []string
 	CWD         string
@@ -106,6 +107,7 @@ type Calculated struct {
 	Title       string
 	Description string
 	Envs        map[string]string
+	DefEnvs     map[string]string // only used by the runner for the variables that are missing or empty there
 	ArgsPrefix  []string
 	Args        []string
 	CWD         string

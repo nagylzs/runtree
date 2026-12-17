@@ -10,7 +10,7 @@ import (
 
 type CmdCode uint16
 
-var Version = "1.0.1"
+var Version = "1.1.0"
 
 const MsgVersion CmdCode = 53455
 
@@ -59,6 +59,7 @@ type CmdArgs struct {
 	Name           string
 	Args           []string
 	Env            []string
+	DefEnv         []string // only for the variables that are missing or empty in the environment of the process
 	InheritSysEnvs bool
 	Cwd            string
 

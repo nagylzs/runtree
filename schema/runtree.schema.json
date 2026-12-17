@@ -71,6 +71,13 @@
           "description": "The directory where the processes are started. When it is empty, the current directory of the runner is used (runtree's own for the local runner, the home directory for an ssh runner). ~ is not expanded, a cwd that starts with ~ is an error. Inherited from the parent node.",
           "type": "string"
         },
+        "def_envs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Default environment variables (name: value) for the processes of this subtree: the runner sets them when they are missing or empty in the environment of the process (its own environment, updated with envs). An inherited default is used instead of the node's own. The values can use variables, and {NAME} of the inherited envs. Inherited from the parent node.",
+          "type": "object"
+        },
         "def_vars": {
           "additionalProperties": {
             "description": "Top level objects to load as sub-nodes, from this file (name) or from another file (file|name, relative to this file). A node that includes one object (without for_vars and locks) becomes that object, with its own title, description, provides and requires.",
@@ -187,7 +194,7 @@
           ]
         },
         "inherit_envs": {
-          "description": "Inherit the environment variables (envs) of the parent node. Default: true.",
+          "description": "Inherit the environment variables (envs and def_envs) of the parent node. Default: true.",
           "enum": [
             true,
             false,

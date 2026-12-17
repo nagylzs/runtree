@@ -4,6 +4,8 @@
 #   variable (in args, args_prefix, title, description, cwd, envs, runner, locks, provides, requires and vars).
 #   `${name}` and `$name` are left for the shell.
 # - `envs` sets environment variables, `cwd` the working directory of the processes (both are inherited).
+# - `def_envs` sets an environment variable only when it is not set, or it is empty: try it with
+#   `GREETER=me runtree examples/04-variables.rt.yaml`.
 # - `args_prefix` is put before the args of the run nodes below it (it is inherited too).
 # - A `vars` block can use its own variables, in any order; in its own value a variable means the inherited value.
 # - A string tagged `!raw` is used as it is, without substitution.
@@ -25,6 +27,10 @@ tree:
       args: [echo, "project {project}, files in {workdir}"]
     - title: "environment and working directory"
       args: [sh, -c, 'echo "PROJECT=$PROJECT, working directory: $(pwd)"']
+    - title: "a default environment variable"
+      def_envs:
+        GREETER: "the tree"
+      args: [sh, -c, 'echo "Hello from $GREETER"']
     - title: "a common command prefix"
       args_prefix: [echo, "[{project}]"]
       seq:

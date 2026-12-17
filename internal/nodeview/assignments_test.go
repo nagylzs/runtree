@@ -3,6 +3,8 @@ package nodeview
 import (
 	"slices"
 	"testing"
+
+	"github.com/nagylzs/runtree/internal/rt"
 )
 
 func TestAssignments(t *testing.T) {
@@ -12,5 +14,20 @@ func TestAssignments(t *testing.T) {
 	want := []string{`a=""`, `b="two words"`, `c="{x}"`, `d="3"`}
 	if got := Assignments(map[string]any{"d": 3, "c": "{x}", "a": "", "b": "two words"}); !slices.Equal(got, want) {
 		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+// The defaults are marked, and the ones that the envs of the node override are left out
+func TestEnvAssignments(t *testing.T) {
+	n := &rt.Node{Calculated: rt.Calculated{
+		Envs:    map[string]string{"STAGE": "dev", "B": "", "C": ""},
+		DefEnvs: map[string]string{"STAGE": "test", "A": "x", "B": "y"},
+	}}
+	want := []string{`A="x" (default, if it is not set)`, `B="y" (default, if it is not set)`, `C=""`, `STAGE="dev"`}
+	if got := EnvAssignments(n); !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+	if got := EnvAssignments(&rt.Node{}); len(got) != 0 {
+		t.Errorf("without environment variables: %q", got)
 	}
 }

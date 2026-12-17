@@ -45,6 +45,7 @@ func TestNodeSearch(t *testing.T) {
 		Runner:      "ssh://deployer@jump",
 		Description: "Clones the production database.",
 		Envs:        map[string]string{"PGHOST": "db1", "STAGE": "dev"},
+		DefEnvs:     map[string]string{"GREETER": "nobody"},
 		Provides:    set.FromArray([]string{"dev-db"}),
 		XLocks:      set.FromArray([]string{"pg-cluster"}),
 	}}
@@ -61,6 +62,7 @@ func TestNodeSearch(t *testing.T) {
 		"production":           true, // the description
 		"pghost=db1":           true, // the environment variables
 		"stage=dev -stage=uat": true,
+		"greeter=nobody":       true,
 		"dev-db":               true,  // provides
 		"pg-cluster":           true,  // a lock
 		`"clone clone-shop"`:   false, // a phrase does not match across the fields

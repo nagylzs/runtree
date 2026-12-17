@@ -230,6 +230,11 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 		report(err)
 	}
 
+	n.Parsed.DefEnvs, err = getStringStringMapDef(raw, "def_envs", nil)
+	if err != nil {
+		report(err)
+	}
+
 	n.SystemEnvs, err = getBoolDef(raw, "system_envs", true)
 	if err != nil {
 		report(err)

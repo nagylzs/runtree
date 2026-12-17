@@ -174,15 +174,26 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 	}
 
 	// Inherit from this
-	ie := make(map[string]string)
+	ie, ide := make(map[string]string), make(map[string]string)
 	if n.Parent != nil && n.InheritEnvs {
-		for k, v := range n.Parent.Calculated.Envs {
-			ie[k] = v
-		}
+		maps.Copy(ie, n.Parent.Calculated.Envs)
+		maps.Copy(ide, n.Parent.Calculated.DefEnvs)
 	}
-	c.Envs, err = calcEnvs(n.Parsed.Envs, c.Vars, ie, undefined("envs", "", -1))
+	ownEnvs, err := calcEnvs("envs", n.Parsed.Envs, c.Vars, ie, undefined("envs", "", -1))
 	if err != nil {
 		return false, err
+	}
+	ownDefEnvs, err := calcEnvs("def_envs", n.Parsed.DefEnvs, c.Vars, ie, undefined("def_envs", "", -1))
+	if err != nil {
+		return false, err
+	}
+	c.Envs, c.DefEnvs = ie, ide
+	maps.Copy(c.Envs, ownEnvs)
+	// like def_vars: an inherited default is set already (but an empty one is not)
+	for k, v := range ownDefEnvs {
+		if c.DefEnvs[k] == "" {
+			c.DefEnvs[k] = v
+		}
 	}
 
 	// args_prefix can be inherited from parent
@@ -417,11 +428,11 @@ func calcMapValues(raw map[string]interface{}, rawProp string, vars map[string]i
 	return res, nil
 }
 
-// calcEnvs calculates the envs of a node: the inherited ones, updated with its own envs. Their values can use the
-// inherited envs and the variables (that override the envs with the same name). on is called for the references to
-// undefined variables.
-func calcEnvs(envs map[string]string, vars map[string]interface{}, inherited map[string]string, on undefinedFunc) (
-	map[string]string, error) {
+// calcEnvs calculates the values of envs, the environment variables that the node sets in prop (envs or def_envs). They
+// can use the inherited envs and the variables (that override the envs with the same name). on is called for the
+// references to undefined variables.
+func calcEnvs(prop string, envs map[string]string, vars map[string]interface{}, inherited map[string]string,
+	on undefinedFunc) (map[string]string, error) {
 	values := make(map[string]interface{}, len(inherited)+len(vars))
 	for k, v := range inherited {
 		values[k] = v
@@ -429,14 +440,11 @@ func calcEnvs(envs map[string]string, vars map[string]interface{}, inherited map
 	for k, v := range vars {
 		values[k] = v
 	}
-	res := make(map[string]string, len(inherited)+len(envs))
-	for k, v := range inherited {
-		res[k] = v
-	}
+	res := make(map[string]string, len(envs))
 	for k, v := range envs {
 		sv, err := varEvalUndefined(v, values, k, -1, on)
 		if err != nil {
-			return nil, &propertyError{name: "envs", key: k, item: -1, msg: err.Error()}
+			return nil, &propertyError{name: prop, key: k, item: -1, msg: err.Error()}
 		}
 		res[k] = sv
 	}

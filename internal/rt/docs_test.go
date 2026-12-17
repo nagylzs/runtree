@@ -21,7 +21,8 @@ var propertyGuide = map[string]string{
 	"description": "../tree-files.md#nodes", "args": "../tree-files.md#run-nodes",
 	"args_prefix": "../variables.md#command-prefix", "cwd": "../variables.md#working-directory",
 	"runner": "../runners.md", "vars": "../variables.md#variables", "def_vars": "../variables.md#default-variables",
-	"inherit_vars": "../variables.md#inheritance", "envs": "../variables.md#environment",
+	"inherit_vars": "../variables.md#inheritance", "def_envs": "../variables.md#default-environment-variables",
+	"envs": "../variables.md#environment",
 	"lock": "../practice.md#running-a-tree-once-at-a-time", "timeout": "../execution.md#timeouts",
 	"system_envs": "../variables.md#environment", "inherit_envs": "../variables.md#environment",
 	"xlocks": "../coordination.md#locks", "rlocks": "../coordination.md#locks",
@@ -85,7 +86,7 @@ The properties of the nodes in tree files. The guide explains how they work toge
 files](../tree-files.md), [variables](../variables.md), [how a tree runs](../execution.md).
 
 An **inherited** property that is not set in a node gets the value of the parent node. Variables (` + "`{name}`" +
-		`) can be used in the strings of ` + "`title`, `description`, `args`, `args_prefix`, `cwd`, `envs`, `runner`, " +
+		`) can be used in the strings of ` + "`title`, `description`, `args`, `args_prefix`, `cwd`, `envs`, `def_envs`, `runner`, " +
 		"`xlocks`, `rlocks`, `provides`, `requires`, `ifeq`, `ifneq`, `for_vars`, `vars` and `def_vars`" + `.
 
 | Property | Value | Inherited | Default |

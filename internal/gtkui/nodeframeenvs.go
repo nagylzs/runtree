@@ -44,7 +44,7 @@ func (d *NodeFrameEnvs) updateGUI() {
 	}
 
 	node.RLockTree("NodeFrameEnvs.UpdateGUI")
-	items := nodeview.Assignments(node.Calculated.Envs)
+	items := nodeview.EnvAssignments(node)
 	node.RUnlockTree()
 
 	buffer := d.TextView.Buffer()

@@ -15,8 +15,8 @@ tree:
 ```
 
 The values are strings, or lists of strings (for [`for_vars`](tree-files.md#for_vars)). Variables can be used in these
-properties: `title`, `description`, `args`, `args_prefix`, `cwd`, `envs`, `runner`, `xlocks`, `rlocks`, `provides`,
-`requires`, `ifeq` / `ifneq`, the values of `for_vars`, and `vars` and `def_vars` themselves.
+properties: `title`, `description`, `args`, `args_prefix`, `cwd`, `envs`, `def_envs`, `runner`, `xlocks`, `rlocks`,
+`provides`, `requires`, `ifeq` / `ifneq`, the values of `for_vars`, and `vars` and `def_vars` themselves.
 
 The substitution rules:
 
@@ -142,7 +142,32 @@ The environment of a process is calculated like this:
   args: [psql, -f, report.sql]
 ```
 
-The values of `envs` can use variables, and `{NAME}` of the inherited `envs` (a variable with the same name wins).
+### Default environment variables
+
+`envs` always overrides the environment of the runner. `def_envs` only gives defaults: a variable is set when it is
+missing **or empty** in the environment that the process would get otherwise (after the steps above), like
+`${NAME:-value}` in a shell:
+
+```yaml
+tree:
+  def_envs:
+    DEPLOY_USER: "shared desktop"   # a user who has DEPLOY_USER set keeps their own value
+  seq:
+    - [./deploy.sh]
+```
+
+- The runner decides it when the process starts, with its own environment: of `runtree` for the local runner, of the host
+  for an ssh runner. So the Envs tab shows the defaults as `(default, if it is not set)`, and not if they are used.
+- It is inherited like `envs` (`inherit_envs: false` turns off both). When a sub-node sets a default that it inherits too,
+  the inherited one is used, like with `def_vars`: an included object can have defaults, and the including tree can
+  change them.
+- An `rtrunner` that was installed by hand has to be the one of this runtree version, or a newer one with the same
+  protocol.
+
+### Values
+
+The values of `envs` and `def_envs` can use variables, and `{NAME}` of the inherited `envs` (a variable with the same
+name wins).
 The environment of the runner cannot be referenced this way (`{HOME}` stays as it is): use the shell for it, e.g.
 `args: [sh, -c, 'cd "$HOME" && make']`.
 

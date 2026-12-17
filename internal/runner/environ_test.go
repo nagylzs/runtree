@@ -37,3 +37,15 @@ func TestSetEnv(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A default is only added when the variable is missing or empty; the last one counts of the ones with the same name
+func TestAddDefaultEnv(t *testing.T) {
+	env := []string{"A=1", "B=", "C=x", "C=", "D=", "D=2"}
+	got := addDefaultEnv(env, []string{"A=def", "B=def", "C=def", "D=def", "E=a=b"})
+	if want := append(slices.Clone(env), "B=def", "C=def", "E=a=b"); !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+	if got := addDefaultEnv(env, nil); !slices.Equal(got, env) {
+		t.Errorf("without defaults: %q", got)
+	}
+}

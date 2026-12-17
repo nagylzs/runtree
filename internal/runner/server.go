@@ -195,6 +195,7 @@ func (s *Server) ServePty(ctx context.Context) error {
 	if ca.InheritSysEnvs {
 		ca.Env = append(environ(), ca.Env...)
 	}
+	ca.Env = addDefaultEnv(ca.Env, ca.DefEnv)
 
 	err = checkDir(ca.Cwd)
 	var ptyRunner PtyRunner

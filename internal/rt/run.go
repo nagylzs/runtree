@@ -124,15 +124,19 @@ func (n *Node) procStateChanged(state runner.ProcState) {
 
 // CalcClientArgs calculates and set ClientArgs
 func (n *Node) calcClientArgs() {
-	cEnvs := make([]string, 0)
-	for k, v := range n.Calculated.Envs {
-		cEnvs = append(cEnvs, fmt.Sprintf("%s=%s", k, v))
+	assignments := func(envs map[string]string) []string {
+		res := make([]string, 0, len(envs))
+		for k, v := range envs {
+			res = append(res, k+"="+v)
+		}
+		return res
 	}
 	args := n.Calculated.Args
 	n.ClientArgs = &runner.CmdArgs{
 		Name:           args[0],
 		Args:           args,
-		Env:            cEnvs,
+		Env:            assignments(n.Calculated.Envs),
+		DefEnv:         assignments(n.Calculated.DefEnvs),
 		InheritSysEnvs: n.SystemEnvs,
 		Cwd:            n.Calculated.CWD,
 		InitialPtySize: n.Tree.terminalHelper.GetWinSize(), // TODO: looks nasty
