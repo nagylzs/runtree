@@ -31,7 +31,7 @@ An **inherited** property that is not set in a node gets the value of the parent
 | [`max_proc`](#max_proc) | integer | yes | `-1` |
 | [`success_exit_codes`](#success_exit_codes) | list of integers (0-255) | yes | `[0]` |
 | [`timeout`](#timeout) | duration (e.g. 30m), or 0 | yes | `0` |
-| [`lock`](#lock) | string |  |  |
+| [`lock`](#lock) | string or list of strings |  |  |
 | [`status`](#status) | `waiting` or `frozen` | yes | `waiting` |
 | [`on_error`](#on_error) | status and/or sibling operation | yes | `failed` |
 | [`children_on_error`](#children_on_error) | status and/or sibling operation |  |  |
@@ -174,9 +174,9 @@ Value: duration (e.g. 30m), or 0, inherited, default: `0`. See [the guide](../ex
 
 ## lock
 
-A lock file of the whole tree, like runtree --lock FILE: the tree runs once at a time, another runtree (or runtree-headless) with the same lock file exits with 75. Only the root node can have it. A relative path is relative to the tree file, variables are not substituted in it. With --lock too, both files are locked.
+A lock file of the whole tree, like runtree --lock FILE, or a list of them: the tree runs once at a time, another runtree (or runtree-headless) with the same lock file exits with 75. Of a list, all the files are locked, or none when one of them is locked already. Only the root node can have it. A relative path is relative to the tree file, variables are not substituted in it. With --lock too, that file is locked as well.
 
-Value: string. See [the guide](../practice.md#running-a-tree-once-at-a-time).
+Value: string or list of strings. See [the guide](../practice.md#running-a-tree-once-at-a-time).
 
 ## status
 

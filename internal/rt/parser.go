@@ -176,7 +176,7 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 	if _, ok := raw["lock"]; ok {
 		if parent != nil {
 			report(&keyError{name: "lock", msg: "only the root node can have a lock (it is the lock of the whole tree)"})
-		} else if n.Lock, err = getStringDef(raw, "lock", ""); err != nil {
+		} else if n.Lock, err = getLockFiles(raw, "lock"); err != nil {
 			report(err)
 		}
 	}
@@ -999,6 +999,35 @@ func getStringArrayDef(raw map[interface{}]interface{}, name string, defval []st
 		res = append(res, v2)
 	}
 	return res, nil
+}
+
+// getLockFiles returns the lock files of the lock property: a string, or a non-empty list of strings. An empty string is
+// no lock, but an empty item is an error (and an empty list too: it looks like a lock, but it would not lock anything).
+func getLockFiles(raw map[interface{}]interface{}, name string) ([]string, error) {
+	switch v := raw[name].(type) {
+	case string:
+		if v == "" {
+			return nil, nil
+		}
+		return []string{v}, nil
+	case []interface{}:
+		if len(v) == 0 {
+			return nil, propErrorf(name, "invalid %s: the list is empty, expected at least one file", name)
+		}
+		res, err := getStringArrayDef(raw, name, nil)
+		if err != nil {
+			return nil, err
+		}
+		for i, s := range res {
+			if strings.TrimSpace(s) == "" {
+				return nil, itemErrorf(name, i, "invalid %s: item %d is empty, expected the path of a file", name, i+1)
+			}
+		}
+		return res, nil
+	default:
+		return nil, propErrorf(name, "invalid %s: it is %s, expected a string or a list of strings", name,
+			describeValue(v))
+	}
 }
 
 func getIntDef(raw map[interface{}]interface{}, name string, defval int) (int, error) {

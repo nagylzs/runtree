@@ -29,9 +29,43 @@ tree:
   seq: [...]
 ```
 
-Only the root node can have a lock, and variables are not substituted in it. With `--lock` too, both files are locked
-(e.g. a lock file of all the trees that change the same servers, and the lock of the tree), the same file once. The
-GUI shows who holds the lock in a window too (it may be started without a terminal).
+Only the root node can have a lock, and variables are not substituted in it. With `--lock` too, that file is locked as
+well (e.g. a lock file of all the trees that change the same servers, and the lock of the tree). The GUI shows who
+holds the lock in a window too (it may be started without a terminal).
+
+### Trees that exclude each other
+
+The `lock` can be a list of files too. Then one tree can exclude several others that may run at the same time as each
+other. E.g. the small trees each have their own lock file, so each of them runs once at a time, next to the others:
+
+```yaml
+tree:
+  title: "Upgrade the DEV databases"
+  lock: locks/dev_db_upgrade.lock
+  seq: [...]
+```
+
+The big tree restarts the servers that they all use, so it locks the files of all of them. It does not start while one
+of them runs, and none of them starts while it runs:
+
+```yaml
+tree:
+  title: "Upgrade all DEV and UAT"
+  lock:
+    - locks/WARNING.lock               # the other big trees lock this one too
+    - locks/dev_db_upgrade.lock        # the locks of the small trees
+    - locks/dev_rolling_deploy.lock
+    - locks/uat_rolling_deploy.lock
+  seq: [...]
+```
+
+- All the files are locked, or none: when one of them is locked already, runtree releases the others and exits with 75.
+  The message tells which file it is, and who holds it.
+- The order of the list does not matter: the files are always locked in the order of their paths, so when two such
+  trees start at the same time, one of them runs (in different orders, each could stop the other one).
+- A file is locked once, also when it is in the list twice, or it is the file of `--lock` too.
+- The list cannot be empty: leave out `lock` when the tree needs no lock.
+- The directory of the files must exist (`locks/` here), the files are created when they are needed.
 
 ## Several users
 

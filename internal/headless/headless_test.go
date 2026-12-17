@@ -295,6 +295,34 @@ func TestRunLockProperty(t *testing.T) {
 	}
 }
 
+// When one file of a lock list is held, the tree is not run, and the other files are not left locked. --check accepts
+// the list, and does not lock.
+func TestRunLockList(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	first, held := filepath.Join(dir, "a.lock"), filepath.Join(dir, "b.lock")
+	lock, err := lockfile.Acquire(held, "the test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Release() }()
+	tree := "tree:\n  lock:\n    - " + held + "\n    - " + first + "\n  args: [sh, -c, \"echo running\"]\n"
+	r := run(t, tree, nil)
+	r.check(t, app.ExitLocked, nil, nil)
+	if r.stdout != "" {
+		t.Errorf("the tree is run:\n%s", r.stdout)
+	}
+	l, err := lockfile.Acquire(first, "the test")
+	if err != nil {
+		t.Errorf("the other file is not released: %v", err)
+	}
+	_ = l.Release()
+	run(t, tree, nil, func(a *config.HeadlessCLIArgs) { a.Check = true }).check(t, ExitSuccess, nil, nil)
+
+	_ = lock.Release()
+	run(t, tree, nil).check(t, ExitSuccess, nil, nil)
+}
+
 func TestRunErrors(t *testing.T) {
 	t.Parallel()
 	check := func(a *config.HeadlessCLIArgs) { a.Check = true }

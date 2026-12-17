@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -89,37 +91,41 @@ func PrintLoadError(err error) int {
 	return 0
 }
 
-// LockTree acquires the lock files of the run of the tree: the one of --lock (path, when it is not empty), and the one
-// of the lock property of the root node (relative to the tree file). When both are given, both are locked (once when
-// they are the same file). It returns a function that releases them.
+// LockTree acquires the lock files of the run of the tree: the one of --lock (path, when it is not empty), and the ones
+// of the lock property of the root node (relative to the tree file). It locks all of them, or none: when one is locked
+// by another process, it releases the others, and returns the *lockfile.LockedError of that file. It returns a function
+// that releases them.
 func LockTree(path string, tree *rt.Tree, treeFile string) (func(), error) {
 	var paths []string
 	if path != "" {
 		paths = append(paths, path)
 	}
-	if l := tree.Root.Lock; l != "" {
+	for _, l := range tree.Root.Lock {
 		if !filepath.IsAbs(l) {
 			l = filepath.Join(filepath.Dir(treeFile), l)
 		}
 		paths = append(paths, l)
 	}
+	// Always in the same order: if two trees with common files start at the same time, and lock them in a different
+	// order, then both could fail because of the other one.
+	slices.SortStableFunc(paths, func(a, b string) int { return strings.Compare(realPath(a), realPath(b)) })
+
 	userName, host := CurrentUser()
 	holder := fmt.Sprintf("%s@%s since %s, tree %s", userName, host, time.Now().Format("2006-01-02 15:04:05 -0700"),
 		treeFile)
 	var locks []*lockfile.Lock
+	var held []os.FileInfo
 	release := func() {
 		for i := len(locks) - 1; i >= 0; i-- {
 			_ = locks[i].Release()
 		}
 	}
-	locked := make(map[string]bool)
 	for _, p := range paths {
-		// the same file is locked once: a second lock of it would wait for the first one
-		if abs, err := filepath.Abs(p); err == nil {
-			if locked[abs] {
-				continue
-			}
-			locked[abs] = true
+		// The same file is locked once: runtree would find it locked by itself. The files are compared, not the paths,
+		// because of the links and the file systems that ignore the case. (A file that does not exist is not held.)
+		if info, err := os.Stat(p); err == nil &&
+			slices.ContainsFunc(held, func(h os.FileInfo) bool { return os.SameFile(h, info) }) {
+			continue
 		}
 		l, err := lockfile.Acquire(p, holder)
 		if err != nil {
@@ -127,9 +133,26 @@ func LockTree(path string, tree *rt.Tree, treeFile string) (func(), error) {
 			return nil, err
 		}
 		locks = append(locks, l)
+		if info, err := os.Stat(p); err == nil {
+			held = append(held, info)
+		}
 		slog.Info("holding the lock", "file", p)
 	}
 	return release, nil
+}
+
+// realPath returns the absolute path of a file without symbolic links. The file may not exist yet.
+func realPath(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if p, err := filepath.EvalSymlinks(path); err == nil {
+		return p
+	}
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		return filepath.Join(dir, filepath.Base(path))
+	}
+	return path
 }
 
 // CurrentUser returns the name of the user and the host

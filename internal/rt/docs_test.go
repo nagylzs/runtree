@@ -67,7 +67,7 @@ func kindText(p Property) string {
 		return "status and/or sibling operation"
 	case KindNodeList:
 		return "list of nodes"
-	case KindInclude:
+	case KindLockFiles, KindInclude:
 		return "string or list of strings"
 	}
 	return "?"

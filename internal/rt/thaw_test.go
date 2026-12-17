@@ -1,6 +1,7 @@
 package rt
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -88,10 +89,36 @@ func TestThawGatesErrors(t *testing.T) {
 // Only the root node can have a lock
 func TestLockProperty(t *testing.T) {
 	tree := loadTestTree(t, "tree:\n  lock: upgrade.lock\n  seq:\n    - {args: [\"true\"]}\n")
-	if tree.Root.Lock != "upgrade.lock" {
+	if !slices.Equal(tree.Root.Lock, []string{"upgrade.lock"}) {
 		t.Errorf("the lock is %q", tree.Root.Lock)
 	}
-	_, err := parseTestTree(t, "tree:\n  seq:\n    - {lock: x.lock, args: [\"true\"]}\n")
+	for value, want := range map[string][]string{
+		`""`:                 nil,
+		"[a.lock]":           {"a.lock"},
+		"[b.lock, a.lock]":   {"b.lock", "a.lock"},
+		"\n    - a/{x}.lock": {"a/{x}.lock"}, // no variables
+	} {
+		tree := loadTestTree(t, "tree:\n  lock: "+value+"\n  args: [\"true\"]\n")
+		if !slices.Equal(tree.Root.Lock, want) {
+			t.Errorf("lock: %s is %q, want %q", value, tree.Root.Lock, want)
+		}
+	}
+	for value, want := range map[string]string{
+		"5":             ":2:9: invalid lock: it is a number, expected a string or a list of strings",
+		"{a: b}":        ":2:9: invalid lock: it is an object, expected a string or a list of strings",
+		"":              "invalid lock: it is empty (null), expected a string or a list of strings",
+		"[]":            ":2:9: invalid lock: the list is empty, expected at least one file",
+		"[a.lock, 5]":   ":2:18: invalid lock: item 2 is a number, expected a string (put it in quotes)",
+		"[a.lock, [b]]": ":2:18: invalid lock: item 2 is a list, expected a string",
+		`[a.lock, ""]`:  ":2:18: invalid lock: item 2 is empty, expected the path of a file",
+		`[" "]`:         ":2:10: invalid lock: item 1 is empty, expected the path of a file",
+	} {
+		_, err := parseTestTree(t, "tree:\n  lock: "+value+"\n  args: [\"true\"]\n")
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("lock: %s: the error is %v, want %q", value, err, want)
+		}
+	}
+	_, err := parseTestTree(t, "tree:\n  seq:\n    - {lock: [x.lock], args: [\"true\"]}\n")
 	if err == nil || !strings.Contains(err.Error(), "only the root node can have a lock") {
 		t.Errorf("the error is %v", err)
 	}

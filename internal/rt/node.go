@@ -55,7 +55,7 @@ type Node struct {
 	// frozenGate: the node has its own "status: frozen" in the tree file (an approval gate, see ThawGates), the
 	// sub-nodes that inherit it are frozen with it
 	frozenGate bool
-	Lock       string // the lock file of the tree (the lock property of the root node), see app.LockTree
+	Lock       []string // the lock files of the tree (the lock property of the root node), see app.LockTree
 
 	WantManualStatus bool   // Node.PerformOp sets this to true when it wants to manually set status
 	ManualStatus     Status // Node.PerformOp sets this to the desired manual status

@@ -324,8 +324,8 @@ Ordered by impact:
   the whole command line, and is closed after the exit; tested on Windows 11, see "test on Windows" above). The
   `timeout` property stops the steps that wait for input or never exit. Next:
   * Done: `--thaw NODE` opens approval gates (also in the GUI), the `lock` property of the root node locks the tree
-    without `--lock` (the GUI shows the holder in a window), `--output failed` and `--output none`, the ssh
-    runners on Windows.
+    without `--lock` (one file, or a list: all or none; the GUI shows the holder in a window), `--output failed` and
+    `--output none`, the ssh runners on Windows.
   * maybe: `--lock-wait [DURATION]` to wait for the lock instead of exit 75 (for queued CI runs).
 * Better test coverage. The test suite (`go test ./...`, run by CI) covers the parser and its errors, vars
   substitution, the operations, reset / re-run and unprovide, the events, the scheduler (seq/par order, max_proc,

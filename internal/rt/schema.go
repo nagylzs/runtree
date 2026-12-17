@@ -112,6 +112,12 @@ func valueSchema(p Property) map[string]any {
 			map[string]any{"$ref": "#/$defs/node"},
 			map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 				"description": "a run node, given as a list of arguments"})}
+	case KindLockFiles:
+		return map[string]any{"anyOf": []any{
+			map[string]any{"type": "string"},
+			map[string]any{"type": "array", "minItems": 1,
+				"items": map[string]any{"type": "string", "pattern": "\\S"}},
+		}}
 	case KindInclude:
 		return stringOrStringList
 	}
