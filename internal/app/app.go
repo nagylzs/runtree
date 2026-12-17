@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/nagylzs/runtree/internal/lockfile"
 	"github.com/nagylzs/runtree/internal/logdb"
@@ -155,9 +157,27 @@ func realPath(path string) string {
 	return path
 }
 
-// CurrentUser returns the name of the user and the host
+// runUser is the name of the person who runs the tree (--user), or "" for the name of the user
+var runUser string
+
+// SetUser sets the name of the person who runs the tree (--user), for the lock file and the log database. An empty name
+// is the same as none. It is for a common account (e.g. root); nothing checks who it is.
+func SetUser(name string) error {
+	name = strings.TrimSpace(name)
+	// it is in one line of the lock file and of the table of --show-runs
+	if i := strings.IndexFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }); i >= 0 || !utf8.ValidString(name) {
+		return fmt.Errorf("invalid name: %q (it must be one line of printable characters)", name)
+	}
+	runUser = name
+	return nil
+}
+
+// CurrentUser returns the name of the user (or the one of SetUser) and the host
 func CurrentUser() (string, string) {
 	host, _ := os.Hostname()
+	if runUser != "" {
+		return runUser, host
+	}
 	name := ""
 	if u, err := user.Current(); err == nil {
 		name = u.Username

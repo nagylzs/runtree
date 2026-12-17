@@ -130,6 +130,9 @@ func main() {
 }
 
 func runMain(args config.CLIArgs, posArgs []string) error {
+	if err := app.SetUser(args.User); err != nil {
+		return fmt.Errorf("--user: %w", err)
+	}
 	runner.SetBinaryDir(args.RtrunnerDir)
 	runner.SetSSHShare(!args.NoSSHShare)
 	runTree, fullFilePath, warnings, err := app.LoadTree(posArgs[1], args.Runner, args.MaxDepth)

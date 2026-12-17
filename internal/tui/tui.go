@@ -28,6 +28,10 @@ func Run(args config.TUICLIArgs, fileArg string) int {
 		_, _ = fmt.Fprintln(os.Stderr, "--focus-key: "+err.Error())
 		return 1
 	}
+	if err := app.SetUser(args.User); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "--user: "+err.Error())
+		return 1
+	}
 	runner.SetBinaryDir(args.RtrunnerDir)
 	runner.SetSSHShare(!args.NoSSHShare)
 	tree, fullFilePath, warnings, err := app.LoadTree(fileArg, args.Runner, args.MaxDepth)

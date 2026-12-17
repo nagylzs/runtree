@@ -25,6 +25,7 @@ Loads the tree file and runs it in the GUI. Without errors in the tree, the wind
 | `--no-ssh-share` | do not share one ssh connection for each host |
 | `--lock=FILE` | lock FILE while the tree runs; another runtree with the same lock file exits with 75 (see [lock files](../practice.md#running-a-tree-once-at-a-time); the `lock` property of the root node does the same) |
 | `--log-db=FILE` | save the events and the terminal output in an SQLite database (see [saving the log](../logging.md#saving-the-log)) |
+| `--user=NAME` | the name of the person who runs the tree, instead of the user name, in the lock file and in the log database (also `RUNTREE_USER`, see [several persons with one account](../practice.md#several-persons-with-one-account)) |
 | `--thaw=NODE` | thaw a node that is frozen in the tree file (`status: frozen`, e.g. an approval gate) before the run: its id, title or path; it can be given several times (see [frozen nodes](../execution.md#frozen-nodes)) |
 | `--show-runs` | list the runs of the `--log-db` database, and exit |
 | `--show-events` | print the events of a run of the `--log-db` database, and exit |
@@ -62,6 +63,7 @@ nodes goes to stdout, the events and the summary at the end to stderr.
 | `--no-ssh-share` | do not share one ssh connection for each host |
 | `--lock=FILE` | lock FILE while the tree runs; another runtree with the same lock file exits with 75 (the `lock` property of the root node does the same) |
 | `--log-db=FILE` | save the events and the terminal output in an SQLite database (`runtree --show-*` reads it) |
+| `--user=NAME` | the name of the person who runs the tree, instead of the user name, in the lock file and in the log database (also `RUNTREE_USER`) |
 | `--thaw=NODE` | thaw a node that is frozen in the tree file (`status: frozen`, e.g. an approval gate) before the run: its id, title or path; it can be given several times (see [approval gates](../headless.md#approval-gates)) |
 | `--output=all\|failed\|none` | the terminal output of the nodes on stdout: `all` (the default), `failed` (only of the nodes that fail, when they fail), or `none` (see [output](../headless.md#output)) |
 | `-h`, `--help` | show the options |
@@ -94,6 +96,7 @@ Runs the tree in a text terminal (see [the text mode interface](../tui.md)).
 | `--no-ssh-share` | do not share one ssh connection for each host |
 | `--lock=FILE` | lock FILE while the tree runs; another runtree with the same lock file exits with 75 (the `lock` property of the root node does the same) |
 | `--log-db=FILE` | save the events and the terminal output in an SQLite database (`runtree --show-*` reads it) |
+| `--user=NAME` | the name of the person who runs the tree, instead of the user name, in the lock file and in the log database (also `RUNTREE_USER`) |
 | `--thaw=NODE` | thaw a node that is frozen in the tree file before the run: its id, title or path; it can be given several times (see [frozen nodes](../execution.md#frozen-nodes)) |
 | `-h`, `--help` | show the options |
 
@@ -135,6 +138,7 @@ The language server: it speaks the Language Server Protocol on stdin and stdout 
 | Variable | Used for |
 |----------|----------|
 | `RUNTREE_RTRUNNER_DIR` | the same as `--rtrunner-dir` |
+| `RUNTREE_USER` | the same as `--user` (the option wins) |
 | `GTK_THEME` | the GTK theme of the GUI, e.g. `Adwaita:dark` |
 | `GDK_SCALE` | the scale of the GUI, e.g. 2 on a HiDPI screen |
 | `GSK_RENDERER` | the renderer of GTK; runtree uses `cairo` when it is not set, it is much faster on an X server without a GPU (see [a remote or virtual X server](../getting-started.md#a-remote-or-virtual-x-server)), e.g. `ngl` or `vulkan` for the GPU renderers of GTK |

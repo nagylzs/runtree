@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/nagylzs/runtree/internal/lockfile"
+	"github.com/nagylzs/runtree/internal/logdb"
 	"github.com/nagylzs/runtree/internal/rt"
 )
 
@@ -195,6 +196,48 @@ func TestLockTreeLinks(t *testing.T) {
 				t.Errorf("%v: not locked", items)
 			}
 			release()
+		}
+	}
+}
+
+// The name of SetUser is in the lock file and in the log database instead of the name of the user
+func TestSetUser(t *testing.T) {
+	t.Cleanup(func() { _ = SetUser("") })
+	account, host := CurrentUser()
+	dir := t.TempDir()
+	tree, treeFile := lockTestTree(t, dir, "tree.lock")
+	for i, tc := range []struct{ set, want string }{{"", account}, {"Alice Ödön", "Alice Ödön"}, {" bob ", "bob"}, {" ", account}} {
+		if err := SetUser(tc.set); err != nil {
+			t.Fatal(err)
+		}
+		release, err := LockTree("", tree, treeFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = lockfile.Acquire(filepath.Join(dir, "tree.lock"), "other")
+		release()
+		if want := ", " + tc.want + "@" + host + " since "; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: the lock error is %v, want %q", tc.set, err, want)
+		}
+		path := filepath.Join(dir, strconv.Itoa(i)+".db")
+		db, err := OpenLogDB(path, treeFile, tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		CloseLogDB(db)
+		r, err := logdb.OpenReader(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs, err := r.Runs()
+		_ = r.Close()
+		if err != nil || len(runs) != 1 || runs[0].User != tc.want || runs[0].Host != host {
+			t.Errorf("%q: the runs are %+v, %v", tc.set, runs, err)
+		}
+	}
+	for _, name := range []string{"a\nb", "a\tb", "a\x1b[31m", "a\xff"} {
+		if err := SetUser(name); err == nil {
+			t.Errorf("%q is accepted", name)
 		}
 	}
 }

@@ -19,6 +19,24 @@ admin@deploy01 since 2026-10-18 10:30:00 +0200, tree /srv/runtree/upgrade.rt.yam
   servers).
 - `--check` and the `--show-*` options do not use the lock.
 
+### Several persons with one account
+
+When everybody runs the trees as the same user (e.g. `root` on a deploy server), the lock file and the [log
+database](logging.md#saving-the-log) would have the same name for every run. `--user NAME`, or the `RUNTREE_USER`
+environment variable, gives the name of the person, and it is used there instead of the user name:
+
+```
+$ runtree --user alice --lock upgrade.lock upgrade.rt.yaml
+$ cat upgrade.lock
+12345
+alice@deploy01 since 2026-12-17 10:30:00 +0100, tree /srv/runtree/upgrade.rt.yaml
+```
+
+The option wins over the variable, and an empty name is the same as none. It is only a label, nothing checks it. The
+processes of the local runner get `RUNTREE_USER` in their environment, like the other variables. Where the ssh key
+tells who logs in, the server can set it, e.g. in `authorized_keys`:
+`command="RUNTREE_USER=alice /usr/local/bin/deploy" ssh-ed25519 ...`.
+
 A tree that must never run twice at the same time can say so itself, then nobody has to remember `--lock`: the `lock`
 property of the root node locks the file for every runtree and `runtree-headless` that runs the tree:
 

@@ -39,6 +39,9 @@ var winSize = runner.WinSize{Rows: 40, Cols: 120}
 // summary at the end go to stderr. A signal on sigs stops the run: the processes are terminated; a second one exits
 // at once.
 func Run(args config.HeadlessCLIArgs, fileArg string, stdout, stderr io.Writer, sigs <-chan os.Signal) int {
+	if err := app.SetUser(args.User); err != nil {
+		return loadError(fmt.Errorf("--user: %w", err))
+	}
 	runner.SetBinaryDir(args.RtrunnerDir)
 	runner.SetSSHShare(!args.NoSSHShare)
 	tree, fullFilePath, warnings, err := app.LoadTree(fileArg, args.Runner, args.MaxDepth)

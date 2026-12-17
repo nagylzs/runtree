@@ -16,6 +16,7 @@ type RunArgs struct {
 	Runner      string   `long:"runner" value-name:"ADDRESS" description:"The runner of the nodes that do not specify one: local, host:port, tcp://host:port or ssh://[user@]host[:port][/path/to/rtrunner] (default: local)"`
 	Lock        string   `long:"lock" value-name:"FILE" description:"Lock FILE while the tree runs, another runtree with the same lock file exits (with 75) instead of running (the lock property of the root node does the same)"`
 	LogDB       string   `long:"log-db" value-name:"FILE" description:"Save the events and the terminal output of the run in an SQLite database (it keeps all runs)"`
+	User        string   `long:"user" value-name:"NAME" env:"RUNTREE_USER" description:"The name of the person who runs the tree, when several persons use the same account: it is written into the lock file and the log database instead of the user name"`
 	Thaw        []string `long:"thaw" value-name:"NODE" description:"Thaw a node that is frozen in the tree file (status: frozen, e.g. an approval gate) before the run: its id, title or path; it can be given several times"`
 }
 

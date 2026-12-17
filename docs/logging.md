@@ -62,6 +62,8 @@ $ runtree --log-db runs.db --show-events
 $ runtree --log-db runs.db --show-output host7 | less -R
 ```
 
+- USER is the user that runtree ran as, or the name that `--user` or `RUNTREE_USER` gave (see [several persons with one
+  account](practice.md#several-persons-with-one-account)).
 - `--show-events` and `--show-output` show the last run, `--run ID` selects another one.
 - `--show-output` takes the id of the node (in brackets in the events), its title or its path, and prints the raw
   terminal output (with the escape sequences: `less -R` or a terminal shows them). When the node was run more than
