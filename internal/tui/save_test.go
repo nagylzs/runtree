@@ -9,6 +9,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/nagylzs/runtree/internal/rt"
+	"github.com/nagylzs/runtree/internal/vterm"
 )
 
 // s saves the terminal of a process that has exited, and goes to the process while it runs
@@ -58,7 +61,7 @@ func TestSaveTerminal(t *testing.T) {
 			t.Errorf("message: %q, want %q", got, want)
 		}
 	}
-	run(press(t, m, "enter"), "Saved 32 line(s): "+shortPath(file, 35))
+	run(press(t, m, "enter"), "Saved 32 line(s): ")
 	if m.dialog != nil || !m.inTerm {
 		t.Error("it did not go back to the terminal")
 	}
@@ -115,7 +118,7 @@ func TestSaveWaitsForTheOutput(t *testing.T) {
 		_ = term.Close()
 	}()
 	file := filepath.Join(t.TempDir(), "a.log")
-	if message, saved := saveTerminal(term, file, file); !saved {
+	if message, saved := saveTerminal(term, file, 200); !saved {
 		t.Error(message)
 	}
 	if got, _ := os.ReadFile(file); string(got) != "first\nlast\n" {
@@ -157,6 +160,38 @@ func TestValidName(t *testing.T) {
 		if validName(name) {
 			t.Errorf("%q is accepted", name)
 		}
+	}
+}
+
+// The messages keep the reason and the end of the path, next to the counts
+func TestSaveMessageFits(t *testing.T) {
+	for _, w := range []int{80, 110} {
+		m := newTestModel(t, testTree, w, 14)
+		m.tree.Lock("test")
+		node(t, m, "gate").Status, node(t, m, "web").Status = rt.StatusFailed, rt.StatusPaused
+		m.tree.UnLock()
+		_ = addTerminal(m, node(t, m, "db"), "text\r\n").Close()
+		press(t, m, "down", "enter")
+		dir := filepath.Join(t.TempDir(), strings.Repeat("long", 25))
+		for _, c := range []struct{ name, want string }{
+			{filepath.Join(dir, "missing.log"), "Not saved, "},
+			{filepath.Join(filepath.Dir(dir), strings.Repeat("long", 25)+"missing.log"), "Saved 1 line(s): …"},
+			{filepath.Join(filepath.Dir(dir), strings.Repeat("long", 25)+"missing.log"), "Not saved, the file exists already: …"},
+		} {
+			press(t, m, "s")
+			m.dialog.(*saveDialog).name = c.name
+			m.Update(press(t, m, "enter")())
+			last := screen(t, m)[13]
+			if !strings.HasPrefix(last, c.want) || !strings.Contains(last, "ssing.log") || !strings.Contains(last, "1 failed") {
+				t.Errorf("%d columns: %q, want %q", w, last, c.want)
+			}
+			press(t, m, "s", "esc")
+		}
+	}
+	term := vterm.New(20, 4, func() {})
+	_ = term.Close()
+	if got, _ := saveTerminal(term, filepath.Join(t.TempDir(), "no", "a.log"), 30); ansi.StringWidth(got) > 40+11 || strings.Contains(got, ":") {
+		t.Errorf("without room for the path: %q", got)
 	}
 }
 

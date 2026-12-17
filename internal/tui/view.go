@@ -240,6 +240,18 @@ func (m *model) attention() []attentionCount {
 	return attention
 }
 
+// messageRoom is the width of the status line that the counts leave for a message. It must be called with the tree
+// unlocked.
+func (m *model) messageRoom() int {
+	m.tree.RLock("tui message")
+	defer m.tree.RUnlock()
+	room := m.w
+	for _, c := range m.attention() {
+		room -= ansi.StringWidth(c.text) + len(attentionSpace)
+	}
+	return room
+}
+
 // oneLine replaces the control characters of a text (e.g. line breaks) with spaces
 func oneLine(s string) string {
 	return strings.Map(func(r rune) rune {

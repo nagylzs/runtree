@@ -151,4 +151,6 @@ The messages of the log would be written over the screen, so they are printed wh
 - A few rare sequences in the terminals: the insert mode (`ESC [ 4 h`) and the second character set (SO and SI). When the
   window gets narrower, the long lines that are already there are cut, not wrapped.
 - **Windows is experimental.** Ctrl+Space cannot be typed (the input library reports every press of Shift, Ctrl and
-  AltGr as Ctrl+Space, so it is ignored), and some lines are lost when the window gets narrower.
+  AltGr as Ctrl+Space, so it is ignored), and some lines are lost when the window gets narrower. **Characters that are not
+  on your keyboard layout can be lost when you type or paste them**, without a warning: e.g. `–`, `„` `”`, `→`, `²` and
+  emoji on a Hungarian keyboard. Check a pasted command before you run it.

@@ -19,9 +19,6 @@ import (
 // outputEnd is how long saving waits for the rest of the output after the process has exited
 const outputEnd = 5 * time.Second
 
-// messageRoom is the width of the status line that a file name in a message leaves free for the rest
-const messageRoom = 65
-
 // saveDialog asks for the name of the file where the text of a terminal is saved
 type saveDialog struct {
 	term *vterm.Terminal
@@ -56,9 +53,9 @@ func (d *saveDialog) key(m *model, k string) (dialog, tea.Cmd) {
 			return d, nil
 		}
 		m.show("Saving, waiting for the end of the output")
-		shown := shortPath(name, max(m.w-messageRoom, 30))
+		room := m.messageRoom()
 		return nil, func() tea.Msg { // not in the main loop: the disk may be slow
-			message, saved := saveTerminal(d.term, name, shown)
+			message, saved := saveTerminal(d.term, name, room)
 			m.show(message)
 			if saved {
 				return nil
@@ -131,8 +128,17 @@ func shortPath(path string, w int) string {
 }
 
 // saveTerminal writes the text of a terminal into a new file, and returns the message about it, and whether it
-// succeeded. shown is the name of the file in the message.
-func saveTerminal(term *vterm.Terminal, name, shown string) (message string, saved bool) {
+// succeeded. The path in the message is cut, so that the message fits the room; it is left out when its end does not fit
+// (the reason of an error is more important).
+func saveTerminal(term *vterm.Terminal, name string, room int) (message string, saved bool) {
+	const minPath = 12
+	path := name
+	about := func(text string) string {
+		if left := room - ansi.StringWidth(text+": "); left >= minPath {
+			return text + ": " + shortPath(path, left)
+		}
+		return text
+	}
 	// the runner may still be sending the end of the output
 	for end := time.Now().Add(outputEnd); !term.Closed() && time.Now().Before(end); {
 		time.Sleep(20 * time.Millisecond)
@@ -143,25 +149,25 @@ func saveTerminal(term *vterm.Terminal, name, shown string) (message string, sav
 		}
 	}
 	if !validName(name) {
-		return "Not saved, this cannot be the name of a file: " + shown, false
+		return about("Not saved, this cannot be the name of a file"), false
 	}
 	text, complete := term.Text()
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if errors.Is(err, fs.ErrExist) {
-		return "Not saved, the file exists already: " + shown, false
+		return about("Not saved, the file exists already"), false
 	}
 	if err != nil {
-		return fmt.Sprintf("Not saved, %s: %s", reason(err), shown), false
+		return about("Not saved, " + reason(err)), false
 	}
 	_, err = f.WriteString(text)
 	if err = errors.Join(err, f.Close()); err != nil {
-		return fmt.Sprintf("Not saved completely, %s: %s", reason(err), shown), false
+		return about("Not saved completely, " + reason(err)), false
 	}
 	lines := strings.Count(text, "\n")
 	if !complete {
-		return fmt.Sprintf("Saved the last %d lines (the older ones are not kept): %s", lines, shown), true
+		return about(fmt.Sprintf("Saved only the last %d lines", lines)), true
 	}
-	return fmt.Sprintf("Saved %d line(s): %s", lines, shown), true
+	return about(fmt.Sprintf("Saved %d line(s)", lines)), true
 }
 
 // reason returns an error of a file without its path, that may be long
@@ -170,5 +176,5 @@ func reason(err error) string {
 	if errors.As(err, &pathErr) {
 		err = pathErr.Err
 	}
-	return err.Error()
+	return strings.TrimSuffix(err.Error(), ".") // Windows
 }
