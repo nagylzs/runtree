@@ -200,7 +200,10 @@ func (l *Lock) Release() error {
 	if l == nil || l.f == nil {
 		return nil
 	}
-	err := l.f.Close() // closing the file releases the lock
+	// Closing the file is not enough: a process that is being started at this moment has a copy of the file between
+	// its fork and its exec, and the lock would stay until that copy is closed.
+	_ = unlock(l.f)
+	err := l.f.Close()
 	l.f = nil
 	return err
 }
