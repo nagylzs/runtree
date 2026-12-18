@@ -121,6 +121,73 @@ args: [bash, -c, !raw "jq '{name: .user}' data.json"]
 The tag applies to the whole string. It can be used for any string value (in `args`, `title`, `envs`, `vars`, in a
 list variable...), but not for object keys, lists or objects. Other tags are errors.
 
+## Variables from the command line
+
+A tree with a few switches (skip a part, choose a branch) does not have to be edited or generated for every run:
+`--var NAME=VALUE` sets a variable of the root node.
+
+```
+runtree --var branch=release --var skip_os_upgrade=true upgrade.rt.yaml
+```
+
+```yaml
+tree:
+  def_vars:
+    branch: main
+    skip_os_upgrade: false
+  seq:
+    - title: "upgrade the OS"
+      if: 'not vars.skip_os_upgrade'
+      args: [./os-upgrade.sh]
+    - args: [./build.sh, "{branch}"]
+```
+
+- The value wins over the `vars` and `def_vars` of the root node with that name, and the other values of the root
+  node see it. A sub-node that sets the same name still overrides it, as always.
+- The name has to be in the `vars` or `def_vars` of the root node, otherwise it is an error. So the root node lists
+  what can be set, and a typo does not silently do nothing.
+- The type follows the value in the tree. For a string, the text is used as it is (`--var version=1.10` stays
+  `"1.10"`). For a boolean, a number or a list, the text is read as YAML (`true`, `8080`, `[shop, blog]`), and a
+  value of another type is an error. (When the value in the tree is an [expression](expressions.md), its type is not
+  known: the text is a boolean, a number or a list when it reads as one, and a string otherwise, or in quotes:
+  `--var 'version="1.10"'`.)
+- The text is not substituted: `{name}` in it stays as it is, like in a [raw string](#raw-strings).
+- It can be given several times; the last one wins for a name.
+- `runtree`, `runtree-tui` and `runtree-headless` have it, also with `--check`, that checks the tree with these
+  values then.
+- The Vars tab marks these variables ("command line"), and the [log database](logging.md#saving-the-log) saves them
+  with the run: `--show-runs` tells what a run was started with.
+- The values are in the process list and in the log database: do not use them for passwords.
+
+### Variables from a file
+
+`--vars-file FILE` sets the variables from a YAML file (JSON works too):
+
+```
+runtree --vars-file settings/shop_dev.yml#/deploy deploy.rt.yaml
+```
+
+```yaml
+# settings/shop_dev.yml
+name: shop
+deploy:
+  branch: release
+  hosts: [web01, web02]
+  workers: 4
+```
+
+- A relative path is relative to the current directory, like the other paths of the command line.
+- `#POINTER` selects an object inside the file, as a JSON Pointer (RFC 6901): `#/deploy`, `#/systems/0`. Without it,
+  the top level object is used. The keys of the object are the names of the variables.
+- A value can be what a variable can be: a string, a number, a boolean, or a list of strings. A key that is not a
+  valid variable name, or a value of another kind (e.g. an object), is an error.
+- The variables are set like with `--var`, with one difference: the names do not have to be in the root node, because
+  a settings file can have more keys than a tree uses. `runtree --check --vars-file ...` warns about the names that
+  the tree never uses.
+- It can be given several times, a later file wins. `--var` wins over every file, and for a name that is only in a
+  file, the type of `--var` follows the value in the file.
+- The log database saves the option (the path and the pointer) and the values that were used.
+
 ## Environment
 
 The environment of a process is calculated like this:

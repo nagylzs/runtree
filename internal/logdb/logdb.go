@@ -8,6 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,7 +19,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 1
+// schemaVersion 2 added runs.vars
+const schemaVersion = 2
 
 // The times are UTC, in a format that the date and time functions of SQLite understand (e.g.
 // datetime(time, 'localtime')).
@@ -30,7 +34,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	user      TEXT NOT NULL,
 	pid       INTEGER NOT NULL,
 	version   TEXT NOT NULL,
-	dropped   INTEGER NOT NULL DEFAULT 0 -- events that could not be saved (the disk was too slow)
+	dropped   INTEGER NOT NULL DEFAULT 0, -- events that could not be saved (the disk was too slow)
+	vars      TEXT NOT NULL DEFAULT ''   -- the variables of the command line as JSON (see RunVars), or empty
 );
 CREATE TABLE IF NOT EXISTS nodes (
 	run_id    INTEGER NOT NULL REFERENCES runs(id),
@@ -76,6 +81,59 @@ type RunInfo struct {
 	User     string
 	Pid      int
 	Version  string
+	Vars     RunVars
+}
+
+// RunVars are the variables that a run was started with (runtree --var, --vars-file)
+type RunVars struct {
+	Files []string       `json:"files,omitempty"` // the values of --vars-file: FILE[#POINTER]
+	Vars  map[string]any `json:"vars,omitempty"`  // the values of the variables that were set from the command line
+}
+
+// Empty tells if no variable was set from the command line
+func (v RunVars) Empty() bool {
+	return len(v.Files) == 0 && len(v.Vars) == 0
+}
+
+// String lists the variables and the files: branch=release skip=true (settings.yml#/deploy)
+func (v RunVars) String() string {
+	var parts []string
+	for _, name := range slices.Sorted(maps.Keys(v.Vars)) {
+		value := fmt.Sprint(v.Vars[name])
+		if s, ok := v.Vars[name].(string); ok && (s == "" || strings.ContainsAny(s, " \t\"")) {
+			value = strconv.Quote(s)
+		} else if l, ok := v.Vars[name].([]any); ok {
+			if b, err := json.Marshal(l); err == nil {
+				value = string(b)
+			}
+		}
+		parts = append(parts, name+"="+value)
+	}
+	if len(v.Files) > 0 {
+		parts = append(parts, "("+strings.Join(v.Files, ", ")+")")
+	}
+	return strings.Join(parts, " ")
+}
+
+// encode returns the variables as they are saved: JSON, or "" when there are none
+func (v RunVars) encode() string {
+	if v.Empty() {
+		return ""
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// decodeRunVars reads the saved variables of a run
+func decodeRunVars(s string) RunVars {
+	var v RunVars
+	if s != "" {
+		_ = json.Unmarshal([]byte(s), &v)
+	}
+	return v
 }
 
 // NodeInfo describes a node of the tree of a run
@@ -145,8 +203,9 @@ func Open(path string, run RunInfo) (*DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	res, err := db.Exec(`INSERT INTO runs (started, tree_file, host, user, pid, version) VALUES (?, ?, ?, ?, ?, ?)`,
-		formatTime(time.Now()), run.TreeFile, run.Host, run.User, run.Pid, run.Version)
+	res, err := db.Exec(`INSERT INTO runs (started, tree_file, host, user, pid, version, vars)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, formatTime(time.Now()), run.TreeFile, run.Host, run.User, run.Pid, run.Version,
+		run.Vars.encode())
 	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -177,8 +236,33 @@ func initSchema(db *sql.DB) error {
 	if _, err := db.Exec(schema); err != nil {
 		return err
 	}
-	_, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
-	return err
+	if version == schemaVersion {
+		return nil
+	}
+	// Several runtrees may open an old database at the same time: one of them upgrades it, in a transaction that the
+	// others wait for.
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec("UPDATE runs SET id = id WHERE 0"); err != nil { // takes the write lock
+		return err
+	}
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version == 1 {
+		if _, err := tx.Exec("ALTER TABLE runs ADD COLUMN vars TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	if version < schemaVersion {
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // RunID is the id of the run in the database

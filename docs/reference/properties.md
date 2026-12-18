@@ -8,7 +8,7 @@ files](../tree-files.md), [variables](../variables.md), [how a tree runs](../exe
 
 An **inherited** property that is not set in a node gets the value of the parent node. Variables (`{name}`) can be used in the strings of `title`, `description`, `args`, `args_prefix`, `cwd`, `envs`, `def_envs`, `runner`, `xlocks`, `rlocks`, `provides`, `requires`, `ifeq`, `ifneq`, `for_vars`, `vars` and `def_vars`.
 
-An [expression](../expressions.md) (`!expr`) can be used in the same properties, and as the value of `system_envs`, `max_proc`, `success_exit_codes`, `timeout`, `status`, `on_error`, `children_on_error`, `expanded`, `expand_on_active` and `collapse_on_finished`.
+An [expression](../expressions.md) (`!expr`) can be used in the same properties, and as the value of `system_envs`, `lock_timeout`, `max_proc`, `success_exit_codes`, `timeout`, `status`, `on_error`, `children_on_error`, `expanded`, `expand_on_active` and `collapse_on_finished`.
 
 | Property | Value | Inherited | Default |
 |----------|-------|:---------:|---------|
@@ -29,12 +29,14 @@ An [expression](../expressions.md) (`!expr`) can be used in the same properties,
 | [`inherit_envs`](#inherit_envs) | boolean |  | `true` |
 | [`xlocks`](#xlocks) | list of strings |  |  |
 | [`rlocks`](#rlocks) | list of strings | yes |  |
+| [`lock_timeout`](#lock_timeout) | duration (e.g. 30m), or 0 | yes |  |
 | [`provides`](#provides) | list of strings |  |  |
 | [`requires`](#requires) | list of strings |  |  |
 | [`max_proc`](#max_proc) | integer | yes | `-1` |
 | [`success_exit_codes`](#success_exit_codes) | list of integers (0-255) | yes | `[0]` |
 | [`timeout`](#timeout) | duration (e.g. 30m), or 0 | yes | `0` |
 | [`lock`](#lock) | string or list of strings |  |  |
+| [`shared_lock`](#shared_lock) | string or list of strings |  |  |
 | [`status`](#status) | `waiting` or `frozen` | yes | `waiting` |
 | [`on_error`](#on_error) | status and/or sibling operation | yes | `failed` |
 | [`children_on_error`](#children_on_error) | status and/or sibling operation |  |  |
@@ -142,15 +144,21 @@ Value: boolean, default: `true`. See [the guide](../variables.md#environment).
 
 ## xlocks
 
-Names of resources that are locked exclusively while the node is running or paused: no other node can lock them meanwhile. A name cannot be in the rlocks of the node too (also inherited ones). It is not inherited.
+Names of resources that are locked exclusively while the node is running or paused: no other node can lock them meanwhile. A name cannot be in the rlocks of the node too (also inherited ones). A name that starts with file: is a lock file (file:locks/build.lock, relative to the tree file): the other runtrees that run at the same time cannot lock it either, the node waits for them. It is not inherited.
 
 Value: list of strings. See [the guide](../coordination.md#locks).
 
 ## rlocks
 
-Names of resources that are locked while the node is running or paused. The topmost node that lists a name holds it, its subtree shares it, other nodes cannot lock it meanwhile. It is inherited, the node's own rlocks replace the inherited ones.
+Names of resources that are locked while the node is running or paused. The topmost node that lists a name holds it, its subtree shares it, other nodes cannot lock it meanwhile. A name that starts with file: is a lock file, like in xlocks: the other runtrees cannot lock it meanwhile. It is inherited, the node's own rlocks replace the inherited ones.
 
 Value: list of strings, inherited. See [the guide](../coordination.md#locks).
+
+## lock_timeout
+
+The longest time that the node waits for its lock files (the file: names of xlocks and rlocks) while another runtree holds them, e.g. 90s or 30m; 0: it does not wait. Then the node fails: it gets the status of its on_error. When it is not set, the node waits until it gets them.
+
+Value: duration (e.g. 30m), or 0, inherited. See [the guide](../coordination.md#locks-between-runs).
 
 ## provides
 
@@ -187,6 +195,12 @@ Value: duration (e.g. 30m), or 0, inherited, default: `0`. See [the guide](../ex
 A lock file of the whole tree, like runtree --lock FILE, or a list of them: the tree runs once at a time, another runtree (or runtree-headless) with the same lock file exits with 75. Of a list, all the files are locked, or none when one of them is locked already. Only the root node can have it. A relative path is relative to the tree file, variables are not substituted in it. With --lock too, that file is locked as well.
 
 Value: string or list of strings. See [the guide](../practice.md#running-a-tree-once-at-a-time).
+
+## shared_lock
+
+A lock file that the runs of several trees hold at the same time, like runtree --shared-lock FILE, or a list of them: runtree exits with 75 when another runtree holds the file as its lock (or --lock), and a tree with that lock does not start while this one runs. Only the root node can have it. A relative path is relative to the tree file, variables are not substituted in it.
+
+Value: string or list of strings. See [the guide](../practice.md#a-shared-lock).
 
 ## status
 

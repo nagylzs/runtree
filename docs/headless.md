@@ -40,6 +40,9 @@ Failed:
   web01 apt dist-upgrade: exit code 100
 ```
 
+A node that waits for a [lock file](coordination.md#locks-between-runs) of another runtree can still start, so the
+run has not stopped: it goes on waiting. Only the `lock_timeout` of the node ends the wait (the node fails then).
+
 The decision is deterministic. In a headless run only the processes can change the tree (there are no operations),
 so when no process runs or starts, the scheduler updates the statuses once more, and when nothing has changed and
 there is still nothing to start, nothing ever will: the run stopped. A tree that the GUI would wait in forever (e.g. a

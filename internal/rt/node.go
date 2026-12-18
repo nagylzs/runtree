@@ -19,20 +19,24 @@ type Node struct {
 	generatedId   bool                          // the id was not given in the source
 	leftOut       bool                          // its single included object is left out, so the node is too
 	exprErrs      []error                       // the errors of the expressions, found by calculate
+	cmdVars       map[string]string             // root: the variables that are set from the command line, and where
 	sources       []map[interface{}]interface{} // the objects of the source that the node was loaded from
 
-	Type               Type   // immutable!
-	Id                 string // immutable!
-	InheritVars        bool
-	SystemEnvs         bool
-	InheritEnvs        bool
-	InheritRequires    bool
-	MaxProc            int
-	NProc              int
-	OnError            OnError
-	ChildrenOnError    OnError       // inherited by the sub-nodes that do not specify on_error
-	SuccessExitCodes   []int         // exit codes that mean success, inherited from the parent, the default is [0]
-	Timeout            time.Duration // the longest time that a run node may run (0: no limit), inherited
+	Type             Type   // immutable!
+	Id               string // immutable!
+	InheritVars      bool
+	SystemEnvs       bool
+	InheritEnvs      bool
+	InheritRequires  bool
+	MaxProc          int
+	NProc            int
+	OnError          OnError
+	ChildrenOnError  OnError       // inherited by the sub-nodes that do not specify on_error
+	SuccessExitCodes []int         // exit codes that mean success, inherited from the parent, the default is [0]
+	Timeout          time.Duration // the longest time that a run node may run (0: no limit), inherited
+	// LockTimeout is the longest time that the node waits for its lock files (0: it does not wait), inherited;
+	// negative when it is not set: it waits until it gets them
+	LockTimeout        time.Duration
 	Expanded           bool
 	ExpandOnActive     bool
 	CollapseOnFinished bool
@@ -58,6 +62,13 @@ type Node struct {
 	// sub-nodes that inherit it are frozen with it
 	frozenGate bool
 	Lock       []string // the lock files of the tree (the lock property of the root node), see app.LockTree
+	SharedLock []string // the shared lock files of the tree (the shared_lock property of the root node)
+	// FileWait: the node waits for a lock file that another process holds, see filelock.go
+	FileWait *FileWait
+	// LockError: the node failed because it could not lock its lock files (lock_timeout), until it is started again or
+	// reset; a run node has it as its StartError too
+	LockError  string
+	holdsLocks bool // the node has acquired its xlocks and rlocks (it is running or paused), see updateStatus
 
 	WantManualStatus bool   // Node.PerformOp sets this to true when it wants to manually set status
 	ManualStatus     Status // Node.PerformOp sets this to the desired manual status
@@ -158,6 +169,7 @@ func New(defType Type, parent *Node, tree *Tree) *Node {
 		ExpandOnActive:     true,
 		CollapseOnFinished: true,
 		MaxProc:            -1,
+		LockTimeout:        -1,
 		OnError:            DefaultOnError,
 		ChildrenOnError:    DefaultOnError,
 
@@ -269,6 +281,7 @@ func (n *Node) loadFrom(n2 *Node) {
 	n.MaxProc = n2.MaxProc
 	n.SuccessExitCodes = n2.SuccessExitCodes
 	n.Timeout = n2.Timeout
+	n.LockTimeout = n2.LockTimeout
 	n.NProc = n2.NProc
 	n.OnError = n2.OnError
 	n.ChildrenOnError = n2.ChildrenOnError

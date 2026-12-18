@@ -22,6 +22,7 @@ type ParseError struct {
 const (
 	CodeUndefinedVariable = "undefined-variable"
 	CodeEmptyForVars      = "empty-for-vars"
+	CodeUnusedVariable    = "unused-variable" // of a vars file (runtree --vars-file), with --check
 )
 
 // IncludePos is the position of an include property value

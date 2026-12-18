@@ -72,9 +72,23 @@ func (t *Tree) schedule() {
 	// update all statuses dependencies and resource locks
 	t.Root.updateStatusesDown(true)
 	t.Root.updateBlockedAll(true)
+	t.releaseUnusedFileLocks()
 
-	// find a runnable node
+	// Find a runnable node, and lock the lock files that it needs. When another runtree holds one of them, the node of
+	// that file waits (it is blocked now), and another node may be started instead.
 	n := t.findRunnable(t.Root)
+	for tries := 0; n != nil; tries++ {
+		waits := t.lockFiles(n)
+		if waits == nil {
+			break
+		}
+		if waits.LockError != "" || tries > len(t.Nodes) {
+			// it failed (lock_timeout): the statuses have changed, the next cycle goes on
+			t.Awake()
+			return
+		}
+		n = t.findRunnable(t.Root)
+	}
 	if n == nil {
 		if t.unattended {
 			t.checkEnd()
@@ -83,6 +97,7 @@ func (t *Tree) schedule() {
 	}
 	started = n
 	_ = n.Start(true)
+	t.releaseUnusedFileLocks() // none, unless a node above did not become running
 
 	t.Awake() // probably not needed, starting the node will awake the scheduler anyway
 }
@@ -132,6 +147,9 @@ func (t *Tree) findRunnableHold(n *Node, hold func(n *Node)) *Node {
 
 	if n.Blocked {
 		n.SchedulerMessage = "blocked"
+		if n.fileWaiting() {
+			n.SchedulerMessage = fileLockMessage
+		}
 		if hold != nil {
 			hold(n)
 		}

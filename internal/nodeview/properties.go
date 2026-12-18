@@ -38,7 +38,8 @@ var Properties = []Property{
 	{ID: "requires", Name: "Requires", Tooltip: "The resources that this node needs before it starts"},
 	{ID: "missing", Name: "Waiting for", Tooltip: "The required resources that are not provided yet"},
 	{ID: "locks", Name: "Locks", Tooltip: "The locks that this node holds while it runs"},
-	{ID: "blocked", Name: "Blocked by", Tooltip: "The locks that other nodes hold, this node waits for them"},
+	{ID: "blocked", Name: "Blocked by", Tooltip: "The locks that other nodes hold, and the lock file that another " +
+		"runtree holds: this node waits for them", Copy: true},
 
 	{ID: "started", Name: "Started", Detail: true},
 	{ID: "finished", Name: "Finished", Detail: true},
@@ -55,6 +56,8 @@ var Properties = []Property{
 	{ID: "success_exit_codes", Name: "Success codes", Tooltip: "success_exit_codes: the exit codes that mean success",
 		Detail: true},
 	{ID: "timeout", Name: "Timeout", Tooltip: "timeout: the longest time that it may run", Detail: true},
+	{ID: "lock_timeout", Name: "Lock timeout", Tooltip: "lock_timeout: the longest time that it waits for its lock " +
+		"files, while another runtree holds them", Detail: true},
 	{ID: "scheduler", Name: "Scheduler", Tooltip: "Why the scheduler does not start it, or that it is finished",
 		Detail: true},
 }
@@ -142,7 +145,20 @@ func PropertyValues(node *rt.Node, now time.Time) map[string]PropertyValue {
 		return locks
 	}
 	if waits {
-		set("blocked", locksText(holders(node.CannotRAcquire.List()), holders(node.CannotXAcquire.List())), "waiting")
+		blocked := locksText(holders(node.CannotRAcquire.List()), holders(node.CannotXAcquire.List()))
+		if w := node.FileWait; w != nil {
+			if blocked != "" {
+				blocked += " · "
+			}
+			blocked += fileWaitText(w, node.LockTimeout, now)
+		}
+		set("blocked", blocked, "waiting")
+	}
+	if node.HasFileLocks() {
+		set("lock_timeout", lockTimeoutText(node.LockTimeout), "")
+	}
+	if !isRun && node.LockError != "" {
+		set("result", node.LockError, "failed")
 	}
 
 	set("started", fmtTime(node.Started), "")
@@ -263,6 +279,9 @@ func settingsText(node *rt.Node) string {
 	if node.Timeout > 0 {
 		parts = append(parts, "timeout "+rt.DurationText(node.Timeout))
 	}
+	if node.LockTimeout >= 0 && node.HasFileLocks() {
+		parts = append(parts, "lock_timeout "+rt.DurationText(node.LockTimeout))
+	}
 	if node.OnError != rt.DefaultOnError {
 		parts = append(parts, "on_error "+onErrorText(node.OnError))
 	}
@@ -287,6 +306,31 @@ func onErrorText(oe rt.OnError) string {
 		s += ", " + strings.ToLower(rt.OpName(oe.Siblings)) + " the siblings"
 	}
 	return s
+}
+
+// fileWaitText tells which lock file a node waits for, who holds it (as the lock file says), and since when: "file
+// /srv/locks/build.lock (pid 1234, bela@host since ...), waiting since 10:53:17, 30m at most"
+func fileWaitText(w *rt.FileWait, timeout time.Duration, now time.Time) string {
+	s := "file " + w.Path
+	if w.Holder != "" {
+		s += " (" + w.Holder + ")"
+	}
+	s += ", waiting since " + fmtTimeAt(w.Since, now)
+	if timeout >= 0 {
+		s += ", " + rt.DurationText(timeout) + " at most"
+	}
+	return s
+}
+
+// lockTimeoutText describes a lock_timeout value
+func lockTimeoutText(timeout time.Duration) string {
+	switch {
+	case timeout < 0:
+		return "no limit"
+	case timeout == 0:
+		return "it does not wait"
+	}
+	return rt.DurationText(timeout)
 }
 
 // locksText lists read and exclusive locks: "read: a, b · exclusive: c"

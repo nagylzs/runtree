@@ -34,7 +34,7 @@ func Run(args config.TUICLIArgs, fileArg string) int {
 	}
 	runner.SetBinaryDir(args.RtrunnerDir)
 	runner.SetSSHShare(!args.NoSSHShare)
-	tree, fullFilePath, warnings, err := app.LoadTree(fileArg, args.Runner, args.MaxDepth)
+	tree, fullFilePath, warnings, err := app.LoadTree(fileArg, args.RunArgs)
 	if err != nil {
 		return loadError(err)
 	}
@@ -46,7 +46,7 @@ func Run(args config.TUICLIArgs, fileArg string) int {
 		_, _ = fmt.Fprintln(os.Stderr, "runtree-tui needs a terminal; runtree-headless runs a tree without one")
 		return 1
 	}
-	release, err := app.LockTree(args.Lock, tree, fullFilePath)
+	release, err := app.LockTree(args.RunArgs, tree, fullFilePath)
 	if err != nil {
 		return loadError(err)
 	}

@@ -12,16 +12,17 @@ Read these in order the first time; each page builds on the previous ones.
 1. [Getting started](getting-started.md): install runtree and run the first trees
 2. [Writing tree files](tree-files.md): nodes, `run` / `seq` / `par`, short forms, `include`, `for_vars`, conditions,
    checking a tree
-3. [Variables and the environment](variables.md): `vars`, `def_vars`, substitution, raw strings, `envs`, `def_envs`,
-   `cwd`, `args_prefix`
+3. [Variables and the environment](variables.md): `vars`, `def_vars`, substitution, raw strings, `--var` and
+   `--vars-file`, `envs`, `def_envs`, `cwd`, `args_prefix`
 4. [Expressions](expressions.md): values calculated from variables (`!expr`), conditions (`if`)
 5. [How a tree runs](execution.md): statuses, the scheduler, errors and `on_error`, exit codes, `max_proc`, frozen
    nodes
-6. [Dependencies and locks](coordination.md): `provides` / `requires`, `xlocks` / `rlocks`
+6. [Dependencies and locks](coordination.md): `provides` / `requires`, `xlocks` / `rlocks`, lock files between runs
 7. [The GUI](gui.md): the tree, the terminals, the operations, closing runtree
 8. [Runners](runners.md): where the processes run: locally, over ssh, or on an `rtrunner` daemon
 9. [Logs and history](logging.md): events, the Log tab, saving the runs in SQLite
-10. [Running trees in practice](practice.md): lock files, signals and exit, several users, patterns and pitfalls
+10. [Running trees in practice](practice.md): lock files, shared locks, signals and exit, several users, patterns and
+    pitfalls
 11. [Running without the GUI](headless.md): `runtree-headless` in CI and cron, exit codes, output
 12. [The text mode interface](tui.md): `runtree-tui`, the tree and the terminals in a text terminal, e.g. over ssh
 

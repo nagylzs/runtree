@@ -44,7 +44,7 @@ func Run(args config.HeadlessCLIArgs, fileArg string, stdout, stderr io.Writer, 
 	}
 	runner.SetBinaryDir(args.RtrunnerDir)
 	runner.SetSSHShare(!args.NoSSHShare)
-	tree, fullFilePath, warnings, err := app.LoadTree(fileArg, args.Runner, args.MaxDepth)
+	tree, fullFilePath, warnings, err := app.LoadTree(fileArg, args.RunArgs)
 	if err != nil {
 		return loadError(err)
 	}
@@ -52,7 +52,7 @@ func Run(args config.HeadlessCLIArgs, fileArg string, stdout, stderr io.Writer, 
 		app.PrintCheck(fileArg, tree, warnings)
 		return ExitSuccess
 	}
-	release, err := app.LockTree(args.Lock, tree, fullFilePath)
+	release, err := app.LockTree(args.RunArgs, tree, fullFilePath)
 	if err != nil {
 		return loadError(err)
 	}

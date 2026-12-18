@@ -40,7 +40,7 @@ func newTestModel(t *testing.T, source string, w, h int) *model {
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tree, _, _, err := app.LoadTree(path, "", config.DefaultMaxDepth)
+	tree, _, _, err := app.LoadTree(path, config.RunArgs{MaxDepth: config.DefaultMaxDepth})
 	if err != nil {
 		t.Fatal(err)
 	}

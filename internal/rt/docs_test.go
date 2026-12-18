@@ -24,6 +24,7 @@ var propertyGuide = map[string]string{
 	"inherit_vars": "../variables.md#inheritance", "def_envs": "../variables.md#default-environment-variables",
 	"envs": "../variables.md#environment",
 	"lock": "../practice.md#running-a-tree-once-at-a-time", "timeout": "../execution.md#timeouts",
+	"shared_lock": "../practice.md#a-shared-lock", "lock_timeout": "../coordination.md#locks-between-runs",
 	"system_envs": "../variables.md#environment", "inherit_envs": "../variables.md#environment",
 	"xlocks": "../coordination.md#locks", "rlocks": "../coordination.md#locks",
 	"provides": "../coordination.md#dependencies", "requires": "../coordination.md#dependencies",

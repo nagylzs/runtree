@@ -124,6 +124,9 @@ started (`~` is not expanded, it is a load error now).
 # Ideas (from the old README)
 
 * expressions: for_vars with lists of objects (step 3 of docs/design/expressions.md)
+* variables from outside, the next steps ("Later" in docs/design/locks-and-vars.md; `--var`, `--vars-file`, the lock
+  files of the nodes and `shared_lock` are done, 2026-12-18): objects as the values of variables (for expressions
+  only), loading a vars file inside the tree (`vars_file`), declared parameters that the GUI and the TUI can ask for
 * a strict mode: an option to make the undefined variable warnings errors
 * deadlock detectors for locks and for dependencies (`runtree-headless` stops when nothing can go on; the GUI shows
   "stopped: 1 paused, 1 frozen" on a running seq or par node that waits for paused or frozen nodes (2026-10-21), but

@@ -159,7 +159,10 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 		if n.Parent != nil && n.InheritVars {
 			_, inherited = n.Parent.Calculated.Vars[k]
 		}
+		cmdSource, fromCmd := n.cmdVars[k]
 		switch {
+		case fromCmd:
+			c.VarSources[k] = VarSource{Node: n, Prop: cmdSource}
 		case own:
 			c.VarSources[k] = VarSource{Node: n, Prop: "vars"}
 		case loop:
@@ -318,6 +321,9 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		if c.XLocks, err = n.fileLockNames("xlocks", c.XLocks); err != nil {
+			return false, err
+		}
 	}
 	if n.Parsed.RLocks == nil && n.Parent != nil {
 		// TODO: is it a problem that it references to the same object?
@@ -325,6 +331,9 @@ func (n *Node) calculate(idx *uint) (bool, error) {
 	} else {
 		c.RLocks, err = evalSet("rlocks", n.Parsed.RLocks)
 		if err != nil {
+			return false, err
+		}
+		if c.RLocks, err = n.fileLockNames("rlocks", c.RLocks); err != nil {
 			return false, err
 		}
 	}

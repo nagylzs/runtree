@@ -361,6 +361,32 @@
           ],
           "description": "A lock file of the whole tree, like runtree --lock FILE, or a list of them: the tree runs once at a time, another runtree (or runtree-headless) with the same lock file exits with 75. Of a list, all the files are locked, or none when one of them is locked already. Only the root node can have it. A relative path is relative to the tree file, variables are not substituted in it. With --lock too, that file is locked as well."
         },
+        "lock_timeout": {
+          "description": "The longest time that the node waits for its lock files (the file: names of xlocks and rlocks) while another runtree holds them, e.g. 90s or 30m; 0: it does not wait. Then the node fails: it gets the status of its on_error. When it is not set, the node waits until it gets them. Inherited from the parent node.",
+          "else": {
+            "else": {
+              "examples": [
+                "90s",
+                "30m",
+                "1h30m"
+              ],
+              "pattern": "^\\s*(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|ms|s|m|h))+)\\s*$",
+              "patternErrorMessage": "expected a duration with a unit, e.g. 90s, 30m or 1h30m (or 0: no limit)",
+              "type": "string"
+            },
+            "if": {
+              "type": "integer"
+            },
+            "then": {
+              "const": 0
+            }
+          },
+          "if": {
+            "pattern": "\\b(vars|envs|tree)\\b",
+            "type": "string"
+          },
+          "then": true
+        },
         "max_proc": {
           "description": "Maximum number of running processes in this subtree; a negative value means no limit, 0 starts nothing. It is inherited: a sub-node limits its own subtree with the same number. Inherited from the parent node. Default: -1.",
           "else": {
@@ -479,7 +505,7 @@
           "then": true
         },
         "rlocks": {
-          "description": "Names of resources that are locked while the node is running or paused. The topmost node that lists a name holds it, its subtree shares it, other nodes cannot lock it meanwhile. It is inherited, the node's own rlocks replace the inherited ones. Inherited from the parent node.",
+          "description": "Names of resources that are locked while the node is running or paused. The topmost node that lists a name holds it, its subtree shares it, other nodes cannot lock it meanwhile. A name that starts with file: is a lock file, like in xlocks: the other runtrees cannot lock it meanwhile. It is inherited, the node's own rlocks replace the inherited ones. Inherited from the parent node.",
           "else": {
             "items": {
               "type": "string"
@@ -514,6 +540,22 @@
             }
           },
           "type": "array"
+        },
+        "shared_lock": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "description": "A lock file that the runs of several trees hold at the same time, like runtree --shared-lock FILE, or a list of them: runtree exits with 75 when another runtree holds the file as its lock (or --lock), and a tree with that lock does not start while this one runs. Only the root node can have it. A relative path is relative to the tree file, variables are not substituted in it."
         },
         "status": {
           "description": "The initial status of the node. A frozen node is not started until it is thawed manually. It is inherited: the sub-nodes of a frozen seq or par node are frozen too. Inherited from the parent node. Default: waiting.",
@@ -652,7 +694,7 @@
           "then": true
         },
         "xlocks": {
-          "description": "Names of resources that are locked exclusively while the node is running or paused: no other node can lock them meanwhile. A name cannot be in the rlocks of the node too (also inherited ones). It is not inherited.",
+          "description": "Names of resources that are locked exclusively while the node is running or paused: no other node can lock them meanwhile. A name cannot be in the rlocks of the node too (also inherited ones). A name that starts with file: is a lock file (file:locks/build.lock, relative to the tree file): the other runtrees that run at the same time cannot lock it either, the node waits for them. It is not inherited.",
           "else": {
             "items": {
               "type": "string"

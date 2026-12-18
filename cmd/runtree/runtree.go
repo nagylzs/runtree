@@ -135,7 +135,7 @@ func runMain(args config.CLIArgs, posArgs []string) error {
 	}
 	runner.SetBinaryDir(args.RtrunnerDir)
 	runner.SetSSHShare(!args.NoSSHShare)
-	runTree, fullFilePath, warnings, err := app.LoadTree(posArgs[1], args.Runner, args.MaxDepth)
+	runTree, fullFilePath, warnings, err := app.LoadTree(posArgs[1], args.RunArgs)
 	if err != nil {
 		return err
 	}
@@ -144,7 +144,7 @@ func runMain(args config.CLIArgs, posArgs []string) error {
 		return nil
 	}
 
-	release, err := app.LockTree(args.Lock, runTree, fullFilePath)
+	release, err := app.LockTree(args.RunArgs, runTree, fullFilePath)
 	if err != nil {
 		return err
 	}

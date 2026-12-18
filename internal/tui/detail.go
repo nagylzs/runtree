@@ -74,7 +74,7 @@ func (d *detail) view(n *rt.Node, w, h int) []string {
 
 	var rows []string
 	empty := ""
-	vars, envs := nodeview.Assignments(n.Calculated.Vars), nodeview.EnvAssignments(n)
+	vars, envs := nodeview.VarAssignments(n), nodeview.EnvAssignments(n)
 	description := strings.TrimSpace(n.Calculated.Description)
 	switch d.tab {
 	case tabProperties:

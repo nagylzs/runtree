@@ -49,6 +49,10 @@ func (n *Node) AllowedManualOps(locked bool, recursive bool) map[int]struct{} {
 		if n.Status == StatusPaused {
 			addOps(OpFail, OpSuccess)
 		}
+		// a node that could not lock its lock files (lock_timeout) can try again
+		if n.LockError != "" {
+			addOps(OpResetToWaiting)
+		}
 		return ops
 	}
 
@@ -104,6 +108,7 @@ func (n *Node) PerformOp(op NodeOp, locked bool, recursive bool, manual bool, ar
 	// statuses are calculated from their sub-nodes again.
 	for p := n.Parent; p != nil; p = p.Parent {
 		p.WantManualStatus = false
+		p.LockError = "" // and its failure to lock its lock files: it tries again
 	}
 	var before map[*Node]bool
 	if unprovides(op) {
@@ -163,6 +168,7 @@ func (n *Node) performOp(op NodeOp, locked bool, recursive bool, manual bool) (b
 		case OpResetToWaiting:
 			ms = StatusWaiting
 			n.StartError = "" // from a previous start
+			n.LockError = ""
 		default:
 			return false, fmt.Errorf("internal error: unknown operation: %s", OpName(op))
 		}
@@ -173,6 +179,10 @@ func (n *Node) performOp(op NodeOp, locked bool, recursive bool, manual bool) (b
 			ok, msg := n.CanAcquireLocks(true)
 			if !ok {
 				return false, fmt.Errorf("cannot acquire locks: %s", msg)
+			}
+			// the lock files of the node and of the nodes that become running with it; an operation does not wait
+			if err := n.Tree.lockFilesNow(n); err != nil {
+				return false, fmt.Errorf("cannot acquire locks: %w", err)
 			}
 		}
 		if start {
@@ -203,6 +213,13 @@ func (n *Node) performOp(op NodeOp, locked bool, recursive bool, manual bool) (b
 			}
 			n.WantManualStatus = true
 			n.ManualStatus = ms
+			n.SchedulerMessage = ""
+			changed = true
+		}
+		// Reset a node that could not lock its lock files: it tries again
+		if n.LockError != "" && op == OpResetToWaiting {
+			n.LockError = ""
+			n.WantManualStatus = false
 			n.SchedulerMessage = ""
 			changed = true
 		}

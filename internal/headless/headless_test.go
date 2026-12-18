@@ -29,7 +29,7 @@ func writeTree(t *testing.T, source string) string {
 
 func loadTree(t *testing.T, source string) *rt.Tree {
 	t.Helper()
-	tree, _, _, err := app.LoadTree(writeTree(t, source), "", config.DefaultMaxDepth)
+	tree, _, _, err := app.LoadTree(writeTree(t, source), config.RunArgs{MaxDepth: config.DefaultMaxDepth})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,4 +340,67 @@ func TestRunErrors(t *testing.T) {
 	if r.stdout != "" {
 		t.Errorf("the tree is run:\n%s", r.stdout)
 	}
+}
+
+// A node waits for its lock file while another runtree holds it (the run does not stop), and lock_timeout makes it
+// fail. The variables of --var and --vars-file are set, and the shared lock is held.
+func TestRunFileLocksAndVars(t *testing.T) {
+	skipOnWindows(t, "needs sh")
+	t.Parallel()
+	dir := t.TempDir()
+	buildLock, devLock := filepath.Join(dir, "build.lock"), filepath.Join(dir, "dev.lock")
+	settings := filepath.Join(dir, "settings.yml")
+	if err := os.WriteFile(settings, []byte("deploy: {name: blog, branch: release}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tree := `
+tree:
+  shared_lock: ` + devLock + `
+  def_vars: {name: shop, branch: main, wait: 20s}
+  seq:
+    - title: build
+      xlocks: ["file:` + buildLock + `"]
+      lock_timeout: !expr vars.wait
+      args: [sh, -c, "echo building {name} from {branch}"]
+`
+	lock, err := lockfile.Acquire(buildLock, "bela@host, node build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Release() }()
+	opts := func(a *config.HeadlessCLIArgs) {
+		a.VarsFile = []string{settings + "#/deploy"}
+		a.Var = []string{"branch=hotfix"}
+	}
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		// a tree with this lock does not start while the run holds it shared
+		if l, err := lockfile.Acquire(devLock, "the big tree"); err == nil {
+			_ = l.Release()
+			t.Error("the shared lock is not held")
+		}
+		_ = lock.Release()
+	}()
+	r := run(t, tree, nil, opts)
+	r.check(t, ExitSuccess, []string{"building blog from hotfix"}, []string{
+		"build: waiting for the lock file " + buildLock + " (for 20s at most): it is locked, the lock file says: pid ",
+		"bela@host, node build", "build: locked the file " + buildLock + " after waiting for "})
+
+	lock, err = lockfile.Acquire(buildLock, "bela@host, node build")
+	if err != nil {
+		t.Fatalf("the lock file is not released after the run: %v", err)
+	}
+	defer func() { _ = lock.Release() }()
+	r = run(t, tree, nil, func(a *config.HeadlessCLIArgs) { a.Var = []string{"wait=0"} })
+	r.check(t, ExitFailed, nil, []string{"build: could not lock the file " + buildLock + " (lock_timeout is 0, it does " +
+		"not wait): it is locked, the lock file says: pid ", "The run ended after", "build: could not start: could not " +
+		"lock the file"})
+	if r.stdout != "" {
+		t.Errorf("the node is run:\n%s", r.stdout)
+	}
+	// a wrong option is an error of the command line (the message is on the stderr of the process)
+	r = run(t, tree, nil, func(a *config.HeadlessCLIArgs) { a.Var = []string{"nmae=x"} })
+	r.check(t, ExitError, nil, nil)
+	r = run(t, tree, nil, func(a *config.HeadlessCLIArgs) { a.VarsFile = []string{settings + "#/nothing"} })
+	r.check(t, ExitError, nil, nil)
 }

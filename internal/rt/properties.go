@@ -90,11 +90,18 @@ var NodeProperties = []Property{
 	{Name: "xlocks", Kind: KindStringList, Expr: true,
 		Description: "Names of resources that are locked exclusively while the node is running or paused: no other " +
 			"node can lock them meanwhile. A name cannot be in the rlocks of the node too (also inherited ones). " +
-			"It is not inherited."},
+			"A name that starts with file: is a lock file (file:locks/build.lock, relative to the tree file): the " +
+			"other runtrees that run at the same time cannot lock it either, the node waits for them. It is not " +
+			"inherited."},
 	{Name: "rlocks", Kind: KindStringList, Expr: true, Inherited: true,
 		Description: "Names of resources that are locked while the node is running or paused. The topmost node " +
-			"that lists a name holds it, its subtree shares it, other nodes cannot lock it meanwhile. It " +
+			"that lists a name holds it, its subtree shares it, other nodes cannot lock it meanwhile. A name that " +
+			"starts with file: is a lock file, like in xlocks: the other runtrees cannot lock it meanwhile. It " +
 			"is inherited, the node's own rlocks replace the inherited ones."},
+	{Name: "lock_timeout", Kind: KindDuration, Expr: true, Inherited: true,
+		Description: "The longest time that the node waits for its lock files (the file: names of xlocks and " +
+			"rlocks) while another runtree holds them, e.g. 90s or 30m; 0: it does not wait. Then the node fails: " +
+			"it gets the status of its on_error. When it is not set, the node waits until it gets them."},
 	{Name: "provides", Kind: KindStringList, Expr: true,
 		Description: "Names of resources that are provided when the node finishes without an error (success, or " +
 			"skipped). The nodes that require them wait until then. It is not inherited."},
@@ -118,6 +125,11 @@ var NodeProperties = []Property{
 			"the files are locked, or none when one of them is locked already. Only the root node can have it. A " +
 			"relative path is relative to the tree file, variables are not substituted in it. With --lock too, that " +
 			"file is locked as well."},
+	{Name: "shared_lock", Kind: KindLockFiles,
+		Description: "A lock file that the runs of several trees hold at the same time, like runtree --shared-lock " +
+			"FILE, or a list of them: runtree exits with 75 when another runtree holds the file as its lock (or " +
+			"--lock), and a tree with that lock does not start while this one runs. Only the root node can have " +
+			"it. A relative path is relative to the tree file, variables are not substituted in it."},
 	{Name: "status", Kind: KindString, Expr: true, Enum: []string{"waiting", "frozen"}, Inherited: true, Default: "waiting",
 		Description: "The initial status of the node. A frozen node is not started until it is thawed manually. It " +
 			"is inherited: the sub-nodes of a frozen seq or par node are frozen too."},

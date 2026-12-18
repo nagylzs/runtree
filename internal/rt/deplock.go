@@ -82,7 +82,7 @@ func (n *Node) updateBlocked() bool {
 	n.MissingRequired = mr
 	n.CannotXAcquire = cxl
 	n.CannotRAcquire = crl
-	n.Blocked = !mr.Empty() || !cxl.Empty() || !crl.Empty()
+	n.Blocked = !mr.Empty() || !cxl.Empty() || !crl.Empty() || n.fileWaiting()
 
 	return changed
 }
@@ -185,6 +185,7 @@ func (n *Node) acquireLocks(locked bool) {
 		}
 		t.xAcquiredBy[res] = n
 		t.xAcquired.Add(res)
+		n.lockMissingFile(res)
 	}
 	for _, res := range n.Calculated.RLocks.List() {
 		rn := n.getRLockRoot(res, locked)
@@ -197,6 +198,7 @@ func (n *Node) acquireLocks(locked bool) {
 		if !ok {
 			t.rAcquiredBy[res] = rn
 			t.rAcquired.Add(res)
+			rn.lockMissingFile(res)
 		}
 	}
 }
@@ -224,6 +226,7 @@ func (n *Node) releaseLocks(locked bool) {
 		if ok && n2 == n {
 			delete(t.xAcquiredBy, res)
 			t.xAcquired.Remove(res)
+			t.releaseFileLock(res)
 		}
 		unlocked = true
 	}
@@ -232,6 +235,7 @@ func (n *Node) releaseLocks(locked bool) {
 		if ok && n2 == n {
 			delete(t.rAcquiredBy, res)
 			t.rAcquired.Remove(res)
+			t.releaseFileLock(res)
 		}
 		unlocked = true
 	}

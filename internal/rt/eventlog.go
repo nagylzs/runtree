@@ -30,6 +30,9 @@ const (
 	EventUnprovided       = "unprovided" // by a reset to waiting
 	EventLocked           = "locked"     // the xlocks and rlocks of the node are acquired
 	EventUnlocked         = "unlocked"
+	EventFileLockWait     = "file-lock-wait"   // the node waits for a lock file that another runtree holds
+	EventFileLocked       = "file-locked"      // it got the lock file after waiting
+	EventFileLockFailed   = "file-lock-failed" // it could not lock its file: lock_timeout is over, or an error
 	EventRunnerError      = "runner-error"
 	EventStopped          = "stopped" // an unattended run stopped: nothing runs, and nothing can be started
 )

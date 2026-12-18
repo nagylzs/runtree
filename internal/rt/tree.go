@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nagylzs/runtree/internal/events"
+	"github.com/nagylzs/runtree/internal/lockfile"
 	"github.com/nagylzs/runtree/internal/runner"
 	"github.com/nagylzs/set"
 )
@@ -51,6 +52,11 @@ type Tree struct {
 	exprs map[string]*compiledExpr // the compiled expressions by their source
 
 	defaultRunner string // the runner of the nodes that do not specify one, see Sources.DefaultRunner
+
+	runLocks     []string                  // the lock files of the command line, see Sources.RunLocks
+	fileLocks    map[string]*lockfile.Lock // the lock files that the nodes hold, by lock name (see filelock.go)
+	lockWho      string                    // who runs the tree, for the lock files (see SetLockHolder)
+	lockTreeFile string
 
 	noTerminal bool          // see SetNoTerminal
 	unattended bool          // see SetUnattended
@@ -155,10 +161,17 @@ func loadTree(sources *Sources, filename string, id string, maxDepth uint) (*Tre
 		rAcquired:        set.NewSet[string](),
 		xAcquired:        set.NewSet[string](),
 		defaultRunner:    sources.DefaultRunner,
+		fileLocks:        make(map[string]*lockfile.Lock),
 		dir:              filepath.Dir(filename),
 	}
 	if tree.defaultRunner == "" {
 		tree.defaultRunner = runner.LocalAddress
+	}
+	for _, l := range sources.RunLocks {
+		if abs, err := filepath.Abs(l); err == nil {
+			l = abs
+		}
+		tree.runLocks = append(tree.runLocks, filepath.Clean(l))
 	}
 	tree.SetLogHandler(slog.Default().Handler())
 	tree.awaker = events.NewDebouncer(tree.debouncedSchedule, true)
@@ -173,6 +186,9 @@ func loadTree(sources *Sources, filename string, id string, maxDepth uint) (*Tre
 			"(if, ifeq or ifneq)"))
 	}
 	tree.Nodes = make([]*Node, ord)
+	if node != nil {
+		tree.warnUnusedVars(sources, root)
+	}
 	// all errors of the tree
 	return tree, sources.Errors()
 }

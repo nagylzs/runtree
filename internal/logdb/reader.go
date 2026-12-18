@@ -10,7 +10,8 @@ import (
 
 // Reader reads a log database (it can be used while runtree writes it)
 type Reader struct {
-	db *sql.DB
+	db      *sql.DB
+	version int // the schema version of the database
 }
 
 func OpenReader(path string) (*Reader, error) {
@@ -31,7 +32,7 @@ func OpenReader(path string) (*Reader, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("%s is from a newer runtree (schema version %d)", path, version)
 	}
-	return &Reader{db: db}, nil
+	return &Reader{db: db, version: version}, nil
 }
 
 func (r *Reader) Close() error {
@@ -58,9 +59,13 @@ type Run struct {
 
 // Runs returns the runs, the oldest first
 func (r *Reader) Runs() ([]Run, error) {
+	vars := "vars"
+	if r.version < 2 {
+		vars = "''" // a database of an older runtree, that nothing has upgraded yet
+	}
 	rows, err := r.db.Query(`SELECT id, started, finished, tree_file, host, user, pid, version, dropped,
 			(SELECT count(*) FROM events WHERE run_id = runs.id),
-			(SELECT coalesce(sum(length(data)), 0) FROM output WHERE run_id = runs.id)
+			(SELECT coalesce(sum(length(data)), 0) FROM output WHERE run_id = runs.id), ` + vars + `
 		FROM runs ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -70,10 +75,12 @@ func (r *Reader) Runs() ([]Run, error) {
 	for rows.Next() {
 		var run Run
 		var started, finished sql.NullString
+		var vars string
 		if err := rows.Scan(&run.ID, &started, &finished, &run.TreeFile, &run.Host, &run.User, &run.Pid,
-			&run.Version, &run.Dropped, &run.Events, &run.Output); err != nil {
+			&run.Version, &run.Dropped, &run.Events, &run.Output, &vars); err != nil {
 			return nil, err
 		}
+		run.Vars = decodeRunVars(vars)
 		run.Started, run.Finished = parseTime(started), parseTime(finished)
 		result = append(result, run)
 	}

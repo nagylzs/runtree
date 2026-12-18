@@ -70,6 +70,9 @@ func (n *Node) updateStatus(locked bool) (statusChanged bool, expandedChanged bo
 	}
 	statusChanged = prevStatus != s
 	n.Status = s
+	if statusChanged {
+		n.FileWait = nil // it has its lock files, or it does not wait for them anymore (e.g. it is skipped)
+	}
 	if n.Type == TypeRun && StatusActive(prevStatus) != StatusActive(s) {
 		// a running node uses a process, also while it is starting
 		if StatusActive(s) {
@@ -126,11 +129,14 @@ func (n *Node) updateStatus(locked bool) (statusChanged bool, expandedChanged bo
 		n.registerProvided(true)
 	}
 	// when the node transitions from inactive to active or back, then it xlocks or xunlocks
-	oldLocker, newLocker := StatusHoldsLocks(prevStatus), StatusHoldsLocks(s)
-	if !oldLocker && newLocker {
+	// (a node that is paused because it could not lock its lock files has no locks)
+	newLocker := StatusHoldsLocks(s) && n.LockError == ""
+	if !n.holdsLocks && newLocker {
+		n.holdsLocks = true
 		n.acquireLocks(true)
 	}
-	if oldLocker && !newLocker {
+	if n.holdsLocks && !newLocker {
+		n.holdsLocks = false
 		n.releaseLocks(true)
 	}
 	oldActive, newActive := StatusActive(prevStatus), StatusActive(s)
@@ -273,6 +279,10 @@ func (n *Node) calcParSeqStatus() (Status, bool) {
 
 	if n.held != StatusWaiting {
 		return n.held, false
+	}
+	// it could not lock its lock files (lock_timeout), until it is reset
+	if n.LockError != "" {
+		return n.onErrorStatus(), true
 	}
 
 	hasActive, hasError, hasNotFinished, hasNotFrozen := false, false, false, false

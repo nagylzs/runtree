@@ -24,6 +24,9 @@ Loads the tree file and runs it in the GUI. Without errors in the tree, the wind
 | `--rtrunner-dir=DIR` | a directory of `rtrunner-<goos>-<goarch>` binaries to upload to the hosts of ssh runners, instead of the embedded ones (also `RUNTREE_RTRUNNER_DIR`) |
 | `--no-ssh-share` | do not share one ssh connection for each host |
 | `--lock=FILE` | lock FILE while the tree runs; another runtree with the same lock file exits with 75 (see [lock files](../practice.md#running-a-tree-once-at-a-time); the `lock` property of the root node does the same) |
+| `--shared-lock=FILE` | lock FILE shared while the tree runs: the runs with a shared lock on it run at the same time, a run with `--lock` (or `lock`) on it and they exclude each other, with exit code 75 (see [a shared lock](../practice.md#a-shared-lock); the `shared_lock` property of the root node does the same) |
+| `--var=NAME=VALUE` | set a variable of the root node, it has to be in its `vars` or `def_vars`; a boolean, a number or a list is read as YAML; it can be given several times (see [variables from the command line](../variables.md#variables-from-the-command-line)) |
+| `--vars-file=FILE[#POINTER]` | set the variables of the root node from a YAML or JSON file: the keys of its top level object, or of the object that the JSON Pointer selects (`settings.yml#/deploy`); it can be given several times, `--var` wins (see [variables from a file](../variables.md#variables-from-a-file)) |
 | `--log-db=FILE` | save the events and the terminal output in an SQLite database (see [saving the log](../logging.md#saving-the-log)) |
 | `--user=NAME` | the name of the person who runs the tree, instead of the user name, in the lock file and in the log database (also `RUNTREE_USER`, see [several persons with one account](../practice.md#several-persons-with-one-account)) |
 | `--thaw=NODE` | thaw a node that is frozen in the tree file (`status: frozen`, e.g. an approval gate) before the run: its id, title or path; it can be given several times (see [frozen nodes](../execution.md#frozen-nodes)) |
@@ -62,6 +65,9 @@ nodes goes to stdout, the events and the summary at the end to stderr.
 | `--rtrunner-dir=DIR` | a directory of `rtrunner-<goos>-<goarch>` binaries to upload to the hosts of ssh runners (also `RUNTREE_RTRUNNER_DIR`) |
 | `--no-ssh-share` | do not share one ssh connection for each host |
 | `--lock=FILE` | lock FILE while the tree runs; another runtree with the same lock file exits with 75 (the `lock` property of the root node does the same) |
+| `--shared-lock=FILE` | lock FILE shared while the tree runs: the runs with a shared lock on it run at the same time, a run with `--lock` on it and they exclude each other (see [a shared lock](../practice.md#a-shared-lock); the `shared_lock` property of the root node does the same) |
+| `--var=NAME=VALUE` | set a variable of the root node, it has to be in its `vars` or `def_vars`; it can be given several times (see [variables from the command line](../variables.md#variables-from-the-command-line)) |
+| `--vars-file=FILE[#POINTER]` | set the variables of the root node from a YAML or JSON file, or from the object that the JSON Pointer selects in it; it can be given several times, `--var` wins (see [variables from a file](../variables.md#variables-from-a-file)) |
 | `--log-db=FILE` | save the events and the terminal output in an SQLite database (`runtree --show-*` reads it) |
 | `--user=NAME` | the name of the person who runs the tree, instead of the user name, in the lock file and in the log database (also `RUNTREE_USER`) |
 | `--thaw=NODE` | thaw a node that is frozen in the tree file (`status: frozen`, e.g. an approval gate) before the run: its id, title or path; it can be given several times (see [approval gates](../headless.md#approval-gates)) |
@@ -95,6 +101,9 @@ Runs the tree in a text terminal (see [the text mode interface](../tui.md)).
 | `--rtrunner-dir=DIR` | a directory of `rtrunner-<goos>-<goarch>` binaries to upload to the hosts of ssh runners (also `RUNTREE_RTRUNNER_DIR`) |
 | `--no-ssh-share` | do not share one ssh connection for each host |
 | `--lock=FILE` | lock FILE while the tree runs; another runtree with the same lock file exits with 75 (the `lock` property of the root node does the same) |
+| `--shared-lock=FILE` | lock FILE shared while the tree runs: the runs with a shared lock on it run at the same time, a run with `--lock` on it and they exclude each other (see [a shared lock](../practice.md#a-shared-lock); the `shared_lock` property of the root node does the same) |
+| `--var=NAME=VALUE` | set a variable of the root node, it has to be in its `vars` or `def_vars`; it can be given several times (see [variables from the command line](../variables.md#variables-from-the-command-line)) |
+| `--vars-file=FILE[#POINTER]` | set the variables of the root node from a YAML or JSON file, or from the object that the JSON Pointer selects in it; it can be given several times, `--var` wins (see [variables from a file](../variables.md#variables-from-a-file)) |
 | `--log-db=FILE` | save the events and the terminal output in an SQLite database (`runtree --show-*` reads it) |
 | `--user=NAME` | the name of the person who runs the tree, instead of the user name, in the lock file and in the log database (also `RUNTREE_USER`) |
 | `--thaw=NODE` | thaw a node that is frozen in the tree file before the run: its id, title or path; it can be given several times (see [frozen nodes](../execution.md#frozen-nodes)) |

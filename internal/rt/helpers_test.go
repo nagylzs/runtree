@@ -48,6 +48,15 @@ func parseTestTree(t *testing.T, source string) (*Tree, error) {
 	tree.awaker = events.NewDebouncer(func(int) {}, true)
 	tree.unblocker = events.NewDebouncer(func(int) {}, false)
 	tree.SetLogHandler(slog.DiscardHandler)
+	// the lock files that the tree still holds are closed (Windows cannot remove the open files of the test directory)
+	t.Cleanup(func() {
+		tree.Lock("test cleanup")
+		defer tree.UnLock()
+		for name, l := range tree.fileLocks {
+			_ = l.Release()
+			delete(tree.fileLocks, name)
+		}
+	})
 	return tree, nil
 }
 

@@ -85,6 +85,39 @@ tree:
 - The list cannot be empty: leave out `lock` when the tree needs no lock.
 - The directory of the files must exist (`locks/` here), the files are created when they are needed.
 
+### A shared lock
+
+With many small trees, the big tree would have to list the lock of every one of them. A shared lock turns it around:
+the small runs all hold one file together, and the big tree locks that file.
+
+```yaml
+# the small trees: any number of them runs at the same time
+tree:
+  title: "Deploy the shop on DEV"
+  shared_lock: locks/dev.lock        # a file, or a list of files, like lock
+  seq: [...]
+```
+
+```yaml
+# the big tree: it does not run together with any of them
+tree:
+  title: "Upgrade all of DEV (reboots the hosts)"
+  lock: locks/dev.lock
+  seq: [...]
+```
+
+- Any number of runs can hold a file with `shared_lock`. A run with `lock` on the same file does not start while one
+  of them runs, and they do not start while it runs: runtree prints who holds the file and exits with 75, exactly
+  like with `lock`. Nobody waits.
+- `--shared-lock FILE` does the same from the command line. Only the root node can have `shared_lock`, and variables
+  are not substituted in it.
+- The holders do not rewrite the file, there can be several of them: each one adds a line with `shared`, its pid, and
+  who it is. The line of a run that has ended is ignored, and the lines are removed by the next run that finds the
+  file free.
+- A file that is in both `lock` and `shared_lock` (or `--lock` and `--shared-lock`) is locked exclusively.
+- What the small runs must not do at the same time (e.g. two deploys on one host), they say with the
+  [lock files of their nodes](coordination.md#locks-between-runs): those wait, instead of exiting.
+
 ## Several users
 
 When several people run the same trees, run them on one machine (e.g. a deploy host that everyone logs in to with

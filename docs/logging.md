@@ -29,6 +29,9 @@ about a node. Their message is complete for humans; the other attributes are for
 | `unprovided` | info | resources are not provided anymore, by a reset to waiting or a re-run |
 | `locked` | info | a node acquires its `xlocks` and `rlocks` |
 | `unlocked` | info | it releases them |
+| `file-lock-wait` | info | a node starts to wait for a [lock file](coordination.md#locks-between-runs) that another runtree holds (`file`, `holder`) |
+| `file-locked` | info | it got the lock file after waiting (`file`, `waited`) |
+| `file-lock-failed` | error | it could not lock its file: its `lock_timeout` is over, or the file cannot be locked at all; the node fails |
 | `runner-error` | error | a runner reports an error (`code`); a warning for a signal that its system does not have (e.g. SIGTERM on Windows) |
 | `runner-upload` | info | `rtrunner` is uploaded to a host (`platform`, `sha256`, `bytes`, `elapsed`) |
 | `stopped` | warn | a [headless run](headless.md#when-the-run-ends) stopped: nothing runs, and nothing can be started |
@@ -64,6 +67,9 @@ $ runtree --log-db runs.db --show-output host7 | less -R
 
 - USER is the user that runtree ran as, or the name that `--user` or `RUNTREE_USER` gave (see [several persons with one
   account](practice.md#several-persons-with-one-account)).
+- When a run was started with [`--var` or `--vars-file`](variables.md#variables-from-the-command-line), the list has
+  a VARS column too: the values of those variables, and the files in parentheses, e.g.
+  `branch=release skip_os_upgrade=true (settings/shop_dev.yml#/deploy)`.
 - `--show-events` and `--show-output` show the last run, `--run ID` selects another one.
 - `--show-output` takes the id of the node (in brackets in the events), its title or its path, and prints the raw
   terminal output (with the escape sequences: `less -R` or a terminal shows them). When the node was run more than
@@ -76,7 +82,9 @@ $ runtree --log-db runs.db --show-output host7 | less -R
   dropped, and the run list shows how many. The terminal output is never dropped, it slows down instead.
 
 Several runtree processes can save to the same database at the same time (each one is a run), when the file is on a
-local filesystem (SQLite's WAL mode does not work on network filesystems).
+local filesystem (SQLite's WAL mode does not work on network filesystems). A newer runtree upgrades the database of
+an older one when it saves into it (the `vars` column was added after v0.3.1); then an older runtree cannot use that file
+anymore.
 
 ### The tables
 
@@ -84,7 +92,7 @@ The times are UTC; `datetime(time, 'localtime')` converts them.
 
 | Table | Columns |
 |-------|---------|
-| `runs` | `id`, `started`, `finished` (empty while runtree runs, or when it was killed), `tree_file`, `host`, `user`, `pid`, `version`, `dropped` (the number of events that were not saved because the disk was too slow) |
+| `runs` | `id`, `started`, `finished` (empty while runtree runs, or when it was killed), `tree_file`, `host`, `user`, `pid`, `version`, `dropped` (the number of events that were not saved because the disk was too slow), `vars` (the variables of the command line as a JSON object: `vars` with their values, `files` with the `--vars-file` options; empty when there are none) |
 | `nodes` | the nodes of each run: `run_id`, `node_id`, `parent_id`, `type`, `label` (the title or the command), `path` |
 | `events` | `run_id`, `time`, `level`, `node_id`, `event`, `message`, and `attrs`: the other attributes as a JSON object (durations are in seconds) |
 | `output` | `run_id`, `node_id`, `start` (1, then 2 for a re-run...), `time`, `data`: chunks of the raw terminal output |

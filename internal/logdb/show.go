@@ -1,8 +1,10 @@
 package logdb
 
 import (
+	"bytes"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 )
@@ -17,8 +19,15 @@ func PrintRuns(w io.Writer, r *Reader) error {
 	if err != nil {
 		return err
 	}
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "RUN\tSTARTED\tFINISHED\tHOST\tUSER\tEVENTS\tOUTPUT\tTREE")
+	// the variables of the command line, when a run has some
+	withVars := slices.ContainsFunc(runs, func(run Run) bool { return !run.Vars.Empty() })
+	var table bytes.Buffer
+	tw := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
+	header := "RUN\tSTARTED\tFINISHED\tHOST\tUSER\tEVENTS\tOUTPUT\tTREE"
+	if withVars {
+		header += "\tVARS"
+	}
+	_, _ = fmt.Fprintln(tw, header)
 	for _, run := range runs {
 		finished := "-" // still running, or runtree was killed
 		if !run.Finished.IsZero() {
@@ -28,10 +37,23 @@ func PrintRuns(w io.Writer, r *Reader) error {
 		if run.Dropped > 0 {
 			events += fmt.Sprintf(" (%d dropped)", run.Dropped)
 		}
-		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", run.ID, run.Started.Local().Format(showTimeFormat),
+		line := fmt.Sprintf("%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s", run.ID, run.Started.Local().Format(showTimeFormat),
 			finished, run.Host, run.User, events, formatBytes(run.Output), run.TreeFile)
+		if withVars {
+			line += "\t" + run.Vars.String() // also when it is empty: the cell before it is aligned then
+		}
+		_, _ = fmt.Fprintln(tw, line)
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	// a run without variables has an empty last cell: no spaces at the end of its line
+	for line := range strings.Lines(table.String()) {
+		if _, err := fmt.Fprintln(w, strings.TrimRight(line, " \n")); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PrintEvents prints the events of a run, one per line: time, level, [node id] node path: message

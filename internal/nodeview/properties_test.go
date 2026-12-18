@@ -56,6 +56,14 @@ func TestPropertyTexts(t *testing.T) {
 		{timeText(yesterday, finished, 24*time.Hour, false, now), "2026-10-20 10:53:17 → 10:54:49 (24:00:00)"},
 		// re-run: running again, the finish time is of the previous run
 		{timeText(finished, started, time.Second, true, now), "since 10:54:49 (00:01)"},
+		{fileWaitText(&rt.FileWait{Path: "/srv/locks/build.lock", Holder: "pid 12, bela@host since 10:50", Since: started},
+			30*time.Minute, now), "file /srv/locks/build.lock (pid 12, bela@host since 10:50), waiting since 10:53:17, " +
+			"30m at most"},
+		{fileWaitText(&rt.FileWait{Path: "/srv/locks/build.lock", Since: started}, -1, now),
+			"file /srv/locks/build.lock, waiting since 10:53:17"},
+		{lockTimeoutText(-1), "no limit"},
+		{lockTimeoutText(0), "it does not wait"},
+		{lockTimeoutText(90 * time.Second), "1m30s"},
 		{onErrorText(rt.DefaultOnError), "failed"},
 		{onErrorText(rt.OnError{Status: rt.StatusPaused, Siblings: rt.OpFreeze}), "paused, freeze the siblings"},
 		{locksText([]string{"db"}, []string{"deploy", "dns"}), "read: db · exclusive: deploy, dns"},

@@ -2,6 +2,7 @@ package logdb
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -276,5 +277,90 @@ func TestFormatBytes(t *testing.T) {
 		if got := formatBytes(n); got != want {
 			t.Errorf("%d: %s, want %s", n, got, want)
 		}
+	}
+}
+
+// The variables that a run was started with are saved, and the list of the runs shows them
+func TestRunVars(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log.db")
+	for _, vars := range []RunVars{{}, {
+		Files: []string{"settings/shop_dev.yml#/deploy"},
+		Vars: map[string]any{"branch": "release", "skip_os_upgrade": true, "port": 8080, "title": "two words",
+			"systems": []any{"shop", "blog"}, "empty": ""},
+	}} {
+		d, err := Open(path, RunInfo{TreeFile: "/trees/upgrade.yaml", Host: "box", User: "admin", Pid: 1, Version: "test",
+			Vars: vars})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := openTestReader(t, path)
+	runs, err := r.Runs()
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("the runs are %v (%v)", runs, err)
+	}
+	if !runs[0].Vars.Empty() || runs[1].Vars.Vars["branch"] != "release" || runs[1].Vars.Vars["skip_os_upgrade"] != true ||
+		len(runs[1].Vars.Files) != 1 {
+		t.Errorf("the variables are %+v, %+v", runs[0].Vars, runs[1].Vars)
+	}
+	var buf bytes.Buffer
+	if err := PrintRuns(&buf, r); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	want := `branch=release empty="" port=8080 skip_os_upgrade=true systems=["shop","blog"] title="two words" ` +
+		`(settings/shop_dev.yml#/deploy)`
+	if len(lines) != 3 || !strings.HasSuffix(lines[0], "TREE                 VARS") ||
+		!strings.HasSuffix(lines[1], "/trees/upgrade.yaml") || !strings.HasSuffix(lines[2], "/trees/upgrade.yaml  "+want) {
+		t.Errorf("the runs are\n%s", buf.String())
+	}
+}
+
+// A database of a runtree before the variables (schema version 1) can be read, and the next run upgrades it
+func TestSchemaUpgrade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", dsn(path, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.Replace(schema, "0, -- events", "0 -- events", 1)
+	i, j := strings.Index(old, "\tvars "), strings.Index(old, ");")
+	old = old[:i] + old[j:]
+	if strings.Contains(old[:j], "vars") {
+		t.Fatalf("the old schema is\n%s", old)
+	}
+	if _, err := db.Exec(old + "PRAGMA user_version = 1;" +
+		"INSERT INTO runs (started, tree_file, host, user, pid, version) VALUES ('2026-10-17T23:45:44.000000Z', " +
+		"'/trees/old.yaml', 'box', 'admin', 1, 'v0.3.1')"); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+
+	r, err := OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := r.Runs()
+	_ = r.Close()
+	if err != nil || len(runs) != 1 || !runs[0].Vars.Empty() {
+		t.Fatalf("the runs of the old database are %+v (%v)", runs, err)
+	}
+
+	d, err := Open(path, RunInfo{TreeFile: "/trees/new.yaml", Host: "box", User: "admin", Pid: 2, Version: "test",
+		Vars: RunVars{Vars: map[string]any{"branch": "release"}}})
+	if err != nil {
+		t.Fatalf("the upgrade: %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r = openTestReader(t, path)
+	runs, err = r.Runs()
+	if err != nil || len(runs) != 2 || runs[0].TreeFile != "/trees/old.yaml" || !runs[0].Vars.Empty() ||
+		runs[1].Vars.String() != "branch=release" || r.version != schemaVersion {
+		t.Errorf("after the upgrade: %+v (%v), version %d", runs, err, r.version)
 	}
 }

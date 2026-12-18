@@ -131,6 +131,13 @@ has not read yet: the end of the output, the exit status), see `TestServerWaitsF
   `TerminalHelper.OnNodeChanged` and may trigger `on_error` sibling ops.
 - `deplock.go` — `provides`/`requires` dependencies and `xlocks`/`rlocks` resource locks; computes `Node.Blocked`.
   Lock bookkeeping is tree-wide (`Tree.providedBy`, `xAcquiredBy`, …).
+- `filelock.go` — lock names that start with `file:` are lock files too, shared with other runtrees
+  (docs/coordination.md "Locks between runs"). The scheduler locks them before it starts a node (`Tree.lockFiles`: the
+  files of the node and of its parents that do not hold their locks yet, all or nothing); a node that does not get
+  them waits (`Node.FileWait`, tried again every `fileLockRetry`) until `lock_timeout`, then it fails
+  (`Node.LockError`). They are released with the other locks (`releaseFileLock`). `--check` never opens them.
+- `cmdvars.go` — `--var` and `--vars-file` (`Sources.Vars`, `Sources.VarsFiles`, read by `internal/app/vars.go`): they
+  replace values in the `vars`/`def_vars` of the root node before it is calculated (`applyCommandLineVars`).
 - `op.go` — manual operations (`PerformOp`, `AllowedManualOps`) invoked from the GUI; the scheduler never uses them.
 - `terminal.go` — `TerminalHelper` interface: the only way `rt` talks to the GUI. `gtkui.RunTreeApp` implements it.
 - `eventlog.go` — events (log records with `node` and `event` attributes), and `EventLog`, the in-memory store that
@@ -139,7 +146,9 @@ has not read yet: the end of the output, the exit status), see `TestServerWaitsF
   terminal output (`rt.OutputRecorder`, fed by `runner.Client.SetOutput`) in SQLite, in batches from a goroutine;
   the reader and the `--show-*` printing are there too. Bump `schemaVersion` when changing the tables.
 - `internal/lockfile` — `--lock FILE`: an `flock` lock (`LockFileEx` on Windows) that the kernel releases when runtree
-  exits; the file has the pid and the holder (`app.LockTree`, exit code 75 when it is locked).
+  exits; the file has the pid and the holder (`app.LockTree`, exit code 75 when it is locked). `AcquireShared`
+  (`shared_lock`, `--shared-lock`) is the shared one: each holder appends a line, and only writes while it holds the
+  lock. The lock files of the nodes (`rt/filelock.go`) are the same exclusive locks.
 
 ### Locking convention
 The whole tree is guarded by one `sync.RWMutex` (`Tree.Lock/RLock`, with a `who` string for debugging deadlocks —

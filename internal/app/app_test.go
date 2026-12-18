@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nagylzs/runtree/internal/config"
 	"github.com/nagylzs/runtree/internal/lockfile"
 	"github.com/nagylzs/runtree/internal/logdb"
 	"github.com/nagylzs/runtree/internal/rt"
@@ -39,13 +40,13 @@ func TestLockTree(t *testing.T) {
 	if err := os.WriteFile(treeFile, []byte("tree:\n  lock: tree.lock\n  args: [\"true\"]\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	tree, _, _, err := LoadTree(treeFile, "", 30)
+	tree, _, _, err := LoadTree(treeFile, config.RunArgs{MaxDepth: config.DefaultMaxDepth})
 	if err != nil {
 		t.Fatal(err)
 	}
 	treeLock, other := filepath.Join(dir, "tree.lock"), filepath.Join(dir, "other.lock")
 
-	release, err := LockTree(other, tree, treeFile)
+	release, err := LockTree(config.RunArgs{Lock: other}, tree, treeFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +58,7 @@ func TestLockTree(t *testing.T) {
 		t.Error("the files are not released")
 	}
 
-	release, err = LockTree(treeLock, tree, treeFile) // the same file twice
+	release, err = LockTree(config.RunArgs{Lock: treeLock}, tree, treeFile) // the same file twice
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +70,7 @@ func TestLockTree(t *testing.T) {
 	}
 	defer func() { _ = held.Release() }()
 	var lockedErr *lockfile.LockedError
-	if _, err := LockTree(other, tree, treeFile); !errors.As(err, &lockedErr) {
+	if _, err := LockTree(config.RunArgs{Lock: other}, tree, treeFile); !errors.As(err, &lockedErr) {
 		t.Errorf("the error is %v", err)
 	}
 	if locked(t, other) {
@@ -84,7 +85,7 @@ func lockTestTree(t *testing.T, dir, value string) (*rt.Tree, string) {
 	if err := os.WriteFile(treeFile, []byte("tree:\n  lock: "+value+"\n  args: [\"true\"]\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	tree, _, _, err := LoadTree(treeFile, "", 30)
+	tree, _, _, err := LoadTree(treeFile, config.RunArgs{MaxDepth: config.DefaultMaxDepth})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,7 @@ func TestLockTreeList(t *testing.T) {
 		files = append(files, filepath.Join(dir, name))
 	}
 	for _, option := range []string{"", files[1]} { // --lock is one of them too
-		release, err := LockTree(option, tree, treeFile)
+		release, err := LockTree(config.RunArgs{Lock: option}, tree, treeFile)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +128,7 @@ func TestLockTreeList(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = LockTree("", tree, treeFile)
+		_, err = LockTree(config.RunArgs{}, tree, treeFile)
 		var lockedErr *lockfile.LockedError
 		if !errors.As(err, &lockedErr) || lockedErr.Path != busy || !strings.Contains(err.Error(), "someone") {
 			t.Errorf("%s is held, the error is %v", busy, err)
@@ -155,7 +156,7 @@ func TestLockTreeOrder(t *testing.T) {
 	}
 	for _, value := range []string{"[a.lock, z.lock]", "[z.lock, a.lock]"} {
 		tree, treeFile := lockTestTree(t, dir, value)
-		_, err := LockTree("", tree, treeFile)
+		_, err := LockTree(config.RunArgs{}, tree, treeFile)
 		var lockedErr *lockfile.LockedError
 		if !errors.As(err, &lockedErr) || lockedErr.Path != first {
 			t.Errorf("lock: %s: the error is %v", value, err)
@@ -164,7 +165,7 @@ func TestLockTreeOrder(t *testing.T) {
 	// --lock has no priority either
 	tree, treeFile := lockTestTree(t, dir, "a.lock")
 	var lockedErr *lockfile.LockedError
-	if _, err := LockTree(last, tree, treeFile); !errors.As(err, &lockedErr) || lockedErr.Path != first {
+	if _, err := LockTree(config.RunArgs{Lock: last}, tree, treeFile); !errors.As(err, &lockedErr) || lockedErr.Path != first {
 		t.Errorf("with --lock: the error is %v", err)
 	}
 }
@@ -188,7 +189,7 @@ func TestLockTreeLinks(t *testing.T) {
 		for range items {
 			items = slices.Concat(items[1:], items[:1])
 			tree, treeFile := lockTestTree(t, dir, "["+strings.Join(items, ", ")+"]")
-			release, err := LockTree("", tree, treeFile)
+			release, err := LockTree(config.RunArgs{}, tree, treeFile)
 			if err != nil {
 				t.Fatalf("%v: %v", items, err)
 			}
@@ -210,7 +211,7 @@ func TestSetUser(t *testing.T) {
 		if err := SetUser(tc.set); err != nil {
 			t.Fatal(err)
 		}
-		release, err := LockTree("", tree, treeFile)
+		release, err := LockTree(config.RunArgs{}, tree, treeFile)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -238,6 +239,81 @@ func TestSetUser(t *testing.T) {
 	for _, name := range []string{"a\nb", "a\tb", "a\x1b[31m", "a\xff"} {
 		if err := SetUser(name); err == nil {
 			t.Errorf("%q is accepted", name)
+		}
+	}
+}
+
+// The runs with a shared lock on a file run at the same time, a run with an exclusive lock on it and they exclude each
+// other
+func TestLockTreeShared(t *testing.T) {
+	dir := t.TempDir()
+	load := func(name, source string) (*rt.Tree, string) {
+		t.Helper()
+		treeFile := filepath.Join(dir, name)
+		if err := os.WriteFile(treeFile, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		tree, _, _, err := LoadTree(treeFile, config.RunArgs{MaxDepth: config.DefaultMaxDepth})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree, treeFile
+	}
+	small, smallFile := load("small.rt.yaml", "tree:\n  shared_lock: dev.lock\n  args: [\"true\"]\n")
+	plain, plainFile := load("plain.rt.yaml", "tree:\n  args: [\"true\"]\n")
+	big, bigFile := load("big.rt.yaml", "tree:\n  lock: [dev.lock]\n  args: [\"true\"]\n")
+	devLock := filepath.Join(dir, "dev.lock")
+
+	first, err := LockTree(config.RunArgs{}, small, smallFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := LockTree(config.RunArgs{SharedLock: devLock}, plain, plainFile) // --shared-lock
+	if err != nil {
+		t.Fatalf("the second shared lock: %v", err)
+	}
+	var lockedErr *lockfile.LockedError
+	_, err = LockTree(config.RunArgs{}, big, bigFile)
+	if !errors.As(err, &lockedErr) || !strings.Contains(err.Error(), "shared by pid ") ||
+		!strings.Contains(err.Error(), ", tree "+smallFile+"; pid ") || !strings.HasSuffix(err.Error(), ", tree "+plainFile) {
+		t.Fatalf("the error of the big tree is %v", err)
+	}
+	if code := PrintLoadError(err); code != ExitLocked {
+		t.Errorf("the exit code is %d", code)
+	}
+	first()
+	if _, err = LockTree(config.RunArgs{}, big, bigFile); !errors.As(err, &lockedErr) {
+		t.Fatalf("the big tree runs with a small one: %v", err)
+	}
+	second()
+	release, err := LockTree(config.RunArgs{}, big, bigFile)
+	if err != nil {
+		t.Fatalf("after the small ones: %v", err)
+	}
+	// the small trees do not start while the big one runs
+	_, err = LockTree(config.RunArgs{}, small, smallFile)
+	if !errors.As(err, &lockedErr) || !strings.Contains(err.Error(), ", tree "+bigFile) {
+		t.Errorf("the error of the small tree is %v", err)
+	}
+	release()
+
+	// a file that is both: it is locked exclusively, whatever its names are
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink("dev.lock", filepath.Join(dir, "link.lock")); err != nil {
+			t.Fatal(err)
+		}
+		for _, source := range []string{"tree:\n  shared_lock: [dev.lock, a.lock]\n  lock: link.lock\n  args: [\"true\"]\n",
+			"tree:\n  shared_lock: link.lock\n  lock: dev.lock\n  args: [\"true\"]\n"} {
+			both, bothFile := load("both.rt.yaml", source)
+			release, err := LockTree(config.RunArgs{}, both, bothFile)
+			if err != nil {
+				t.Fatalf("%s: %v", source, err)
+			}
+			if l, err := lockfile.AcquireShared(devLock, "test"); err == nil {
+				_ = l.Release()
+				t.Errorf("%s: the file is only locked shared", source)
+			}
+			release()
 		}
 	}
 }

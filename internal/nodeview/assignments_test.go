@@ -31,3 +31,21 @@ func TestEnvAssignments(t *testing.T) {
 		t.Errorf("without environment variables: %q", got)
 	}
 }
+
+// The variables that are set from the command line are marked
+func TestVarAssignments(t *testing.T) {
+	root := &rt.Node{}
+	n := &rt.Node{Calculated: rt.Calculated{
+		Vars: map[string]any{"branch": "release", "host": "web01", "skip": true, "own": "x"},
+		VarSources: map[string]rt.VarSource{
+			"branch": {Node: root, Prop: rt.VarSourceOption},
+			"host":   {Node: root, Prop: rt.VarSourceFile + " settings.yml#/deploy"},
+			"skip":   {Node: root, Prop: "def_vars"},
+		},
+	}}
+	want := []string{`branch="release" (command line)`, `host="web01" (command line, --vars-file settings.yml#/deploy)`,
+		`own="x"`, `skip="true"`}
+	if got := VarAssignments(n); !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

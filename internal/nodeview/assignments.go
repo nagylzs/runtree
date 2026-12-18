@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/nagylzs/runtree/internal/rt"
 )
@@ -13,6 +14,21 @@ func Assignments[V any](values map[string]V) []string {
 	lines := make([]string, 0, len(values))
 	for _, name := range slices.Sorted(maps.Keys(values)) {
 		lines = append(lines, fmt.Sprintf(`%s="%v"`, name, values[name]))
+	}
+	return lines
+}
+
+// VarAssignments returns the lines of the variables of a node (name="value"), sorted by name; the ones that are set
+// from the command line (runtree --var, --vars-file) are marked. It must be called with the tree locked.
+func VarAssignments(n *rt.Node) []string {
+	lines := Assignments(n.Calculated.Vars)
+	for i, name := range slices.Sorted(maps.Keys(n.Calculated.Vars)) {
+		if src, ok := n.Calculated.VarSources[name]; ok && src.CommandLine() {
+			lines[i] += " (command line)"
+			if src.Prop != rt.VarSourceOption {
+				lines[i] = strings.TrimSuffix(lines[i], ")") + ", " + src.Prop + ")"
+			}
+		}
 	}
 	return lines
 }

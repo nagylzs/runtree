@@ -44,7 +44,7 @@ func (d *NodeFrameVars) updateGUI() {
 	}
 
 	node.RLockTree("NodeFrameVars.UpdateGUI")
-	items := nodeview.Assignments(node.Calculated.Vars)
+	items := nodeview.VarAssignments(node)
 	node.RUnlockTree()
 
 	buffer := d.TextView.Buffer()

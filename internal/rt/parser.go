@@ -171,6 +171,14 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 			report(err)
 		}
 	}
+	if _, ok := raw["shared_lock"]; ok {
+		if parent != nil {
+			report(&keyError{name: "shared_lock", msg: "only the root node can have a shared_lock (it is a lock of " +
+				"the whole tree)"})
+		} else if n.SharedLock, err = getLockFiles(raw, "shared_lock"); err != nil {
+			report(err)
+		}
+	}
 
 	n.Parsed.Runner, err = getStringDef(exprText(raw, "runner", false), "runner", "")
 	if err != nil {
@@ -194,6 +202,13 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 			if has {
 				report(propErrorf("def_vars", "variable found both in vars and def_vars: %s", k))
 			}
+		}
+	}
+
+	// the variables of the command line (--var, --vars-file) replace the ones of the root node
+	if parent == nil {
+		for _, err := range n.applyCommandLineVars(sources) {
+			report(err)
 		}
 	}
 
@@ -291,6 +306,16 @@ func LoadNode(defType Type, raw map[interface{}]interface{}, parent *Node, tree 
 			dto = parent.Timeout
 		}
 		n.Timeout, err = getDurationDef(raw, "timeout", dto)
+		if err != nil {
+			report(err)
+		}
+
+		// lock_timeout defaults to the parent's value, the root node waits until it gets its lock files
+		dlt := time.Duration(-1)
+		if parent != nil {
+			dlt = parent.LockTimeout
+		}
+		n.LockTimeout, err = getDurationDef(raw, "lock_timeout", dlt)
 		if err != nil {
 			report(err)
 		}
@@ -1141,8 +1166,12 @@ func getDurationDef(raw map[interface{}]interface{}, name string, defval time.Du
 	case string:
 		d, err := time.ParseDuration(strings.TrimSpace(v))
 		if err != nil || d < 0 {
-			return 0, propErrorf(name, "invalid %s: %q (expected a duration with a unit, e.g. 90s, 30m or 1h30m, "+
-				"or 0 for no limit)", name, v)
+			zero := "or 0 for no limit"
+			if name == "lock_timeout" {
+				zero = "or 0 for no waiting"
+			}
+			return 0, propErrorf(name, "invalid %s: %q (expected a duration with a unit, e.g. 90s, 30m or 1h30m, %s)",
+				name, v, zero)
 		}
 		return d, nil
 	}

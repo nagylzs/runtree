@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/nagylzs/runtree/internal/config"
 	"github.com/nagylzs/runtree/internal/lockfile"
 	"github.com/nagylzs/runtree/internal/logdb"
 	"github.com/nagylzs/runtree/internal/rt"
@@ -27,20 +28,37 @@ import (
 // ExitLocked is the exit code when the lock file is locked by another runtree (EX_TEMPFAIL: try again later)
 const ExitLocked = 75
 
-// LoadTree loads a tree file for a run (fileArg is the file as it was given). The warnings are printed to stderr, and
-// returned too. maxDepth is the --max-depth option, defaultRunner is --runner.
-func LoadTree(fileArg string, defaultRunner string, maxDepth uint) (*rt.Tree, string, rt.ParseErrors, error) {
+// LoadTree loads a tree file for a run (fileArg is the file as it was given), with the options of the command line:
+// --runner, --max-depth, the variables of --var and --vars-file, and the lock files (a node cannot have them as its
+// lock files). The warnings are printed to stderr, and returned too.
+func LoadTree(fileArg string, args config.RunArgs) (*rt.Tree, string, rt.ParseErrors, error) {
 	fullFilePath, err := filepath.Abs(fileArg)
 	if err != nil {
 		return nil, "", nil, fmt.Errorf("could open input file %v: %w", fileArg, err)
 	}
 	sources := rt.NewSources()
-	sources.DefaultRunner = defaultRunner
+	sources.DefaultRunner = args.Runner
+	for _, l := range []string{args.Lock, args.SharedLock} {
+		if l != "" {
+			sources.RunLocks = append(sources.RunLocks, l)
+		}
+	}
+	if sources.VarsFiles, err = loadVarsFiles(args.VarsFile); err != nil {
+		return nil, fullFilePath, nil, err
+	}
+	if sources.Vars, err = parseVarOptions(args.Var); err != nil {
+		return nil, fullFilePath, nil, err
+	}
+	sources.WarnUnusedVars = args.Check
 	_, filename, err := rt.AddTree(fullFilePath, sources)
 	if err != nil {
 		return nil, fullFilePath, nil, err
 	}
-	tree, err := rt.ParseToDom(sources, filename, maxDepth)
+	tree, err := rt.ParseToDom(sources, filename, args.MaxDepth)
+	if tree != nil {
+		userName, host := CurrentUser()
+		tree.SetLockHolder(userName+"@"+host, fullFilePath)
+	}
 	// the warnings are printed before the errors (see PrintLoadError)
 	warnings := sources.Warnings()
 	if len(warnings) > 0 {
@@ -93,52 +111,83 @@ func PrintLoadError(err error) int {
 	return 0
 }
 
-// LockTree acquires the lock files of the run of the tree: the one of --lock (path, when it is not empty), and the ones
-// of the lock property of the root node (relative to the tree file). It locks all of them, or none: when one is locked
-// by another process, it releases the others, and returns the *lockfile.LockedError of that file. It returns a function
-// that releases them.
-func LockTree(path string, tree *rt.Tree, treeFile string) (func(), error) {
-	var paths []string
-	if path != "" {
-		paths = append(paths, path)
+// LockTree acquires the lock files of the run of the tree: the one of --lock (when it is given) and the ones of the
+// lock property of the root node (relative to the tree file) exclusively, the ones of --shared-lock and of the
+// shared_lock property shared. It locks all of them, or none: when one is locked by another process, it releases the
+// others, and returns the *lockfile.LockedError of that file. It returns a function that releases them.
+func LockTree(args config.RunArgs, tree *rt.Tree, treeFile string) (func(), error) {
+	type lockPath struct {
+		path   string
+		shared bool
 	}
-	for _, l := range tree.Root.Lock {
-		if !filepath.IsAbs(l) {
-			l = filepath.Join(filepath.Dir(treeFile), l)
+	var paths []lockPath
+	add := func(option string, property []string, shared bool) {
+		if option != "" {
+			paths = append(paths, lockPath{option, shared})
 		}
-		paths = append(paths, l)
+		for _, l := range property {
+			if !filepath.IsAbs(l) {
+				l = filepath.Join(filepath.Dir(treeFile), l)
+			}
+			paths = append(paths, lockPath{l, shared})
+		}
 	}
+	// the exclusive ones first: a file that is in both is locked exclusively
+	add(args.Lock, tree.Root.Lock, false)
+	add(args.SharedLock, tree.Root.SharedLock, true)
 	// Always in the same order: if two trees with common files start at the same time, and lock them in a different
 	// order, then both could fail because of the other one.
-	slices.SortStableFunc(paths, func(a, b string) int { return strings.Compare(realPath(a), realPath(b)) })
-
+	slices.SortStableFunc(paths, func(a, b lockPath) int { return strings.Compare(realPath(a.path), realPath(b.path)) })
 	userName, host := CurrentUser()
 	holder := fmt.Sprintf("%s@%s since %s, tree %s", userName, host, time.Now().Format("2006-01-02 15:04:05 -0700"),
 		treeFile)
-	var locks []*lockfile.Lock
-	var held []os.FileInfo
+	type heldLock struct {
+		lock   *lockfile.Lock
+		info   os.FileInfo
+		shared bool
+	}
+	var held []heldLock
 	release := func() {
-		for i := len(locks) - 1; i >= 0; i-- {
-			_ = locks[i].Release()
+		for i := len(held) - 1; i >= 0; i-- {
+			_ = held[i].lock.Release()
 		}
+	}
+	acquire := func(p lockPath) (*lockfile.Lock, error) {
+		if p.shared {
+			return lockfile.AcquireShared(p.path, holder)
+		}
+		return lockfile.Acquire(p.path, holder)
 	}
 	for _, p := range paths {
 		// The same file is locked once: runtree would find it locked by itself. The files are compared, not the paths,
 		// because of the links and the file systems that ignore the case. (A file that does not exist is not held.)
-		if info, err := os.Stat(p); err == nil &&
-			slices.ContainsFunc(held, func(h os.FileInfo) bool { return os.SameFile(h, info) }) {
+		same := -1
+		if info, err := os.Stat(p.path); err == nil {
+			same = slices.IndexFunc(held, func(h heldLock) bool { return h.info != nil && os.SameFile(h.info, info) })
+		}
+		if same >= 0 && (p.shared || !held[same].shared) {
 			continue
 		}
-		l, err := lockfile.Acquire(p, holder)
+		if same >= 0 {
+			// it is held shared, under another name: exclusively instead
+			_ = held[same].lock.Release()
+			held = slices.Delete(held, same, same+1)
+		}
+		l, err := acquire(p)
 		if err != nil {
 			release()
 			return nil, err
 		}
-		locks = append(locks, l)
-		if info, err := os.Stat(p); err == nil {
-			held = append(held, info)
+		h := heldLock{lock: l, shared: p.shared}
+		if info, err := os.Stat(p.path); err == nil {
+			h.info = info
 		}
-		slog.Info("holding the lock", "file", p)
+		held = append(held, h)
+		how := "holding the lock"
+		if p.shared {
+			how = "holding the shared lock"
+		}
+		slog.Info(how, "file", p.path)
 	}
 	return release, nil
 }
@@ -189,8 +238,20 @@ func CurrentUser() (string, string) {
 // its events (DB.Handler) and its terminal output (LogDBRecorder) there.
 func OpenLogDB(path string, treeFile string, tree *rt.Tree) (*logdb.DB, error) {
 	userName, host := CurrentUser()
+	// the variables that the run was started with (--var, --vars-file), and the files they are from
+	var vars logdb.RunVars
+	for _, v := range tree.CommandLineVars() {
+		if vars.Vars == nil {
+			vars.Vars = make(map[string]any)
+		}
+		vars.Vars[v.Name] = v.Value
+		if file, ok := strings.CutPrefix(v.Source, rt.VarSourceFile+" "); ok && !slices.Contains(vars.Files, file) {
+			vars.Files = append(vars.Files, file)
+		}
+	}
+	slices.Sort(vars.Files)
 	db, err := logdb.Open(path, logdb.RunInfo{TreeFile: treeFile, Host: host, User: userName, Pid: os.Getpid(),
-		Version: version.LocalVersion()})
+		Version: version.LocalVersion(), Vars: vars})
 	if err != nil {
 		return nil, err
 	}

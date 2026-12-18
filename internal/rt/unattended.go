@@ -79,6 +79,12 @@ func (t *Tree) checkEnd() {
 		t.Awake() // cannot happen: the statuses have not changed since the scheduler found nothing to start
 		return
 	}
+	// a node that waits for a lock file of another runtree can still start: only its lock_timeout ends the wait
+	for _, h := range holds {
+		if h.Node.fileWaiting() {
+			return
+		}
+	}
 	t.setEnd(End{Status: t.Root.Status, Stopped: true, Holds: holds})
 }
 
@@ -115,6 +121,9 @@ func (n *Node) holdReason() string {
 		return fmt.Sprintf("max_proc is %d", n.MaxProc)
 	}
 	var reasons []string
+	if w := n.FileWait; w != nil {
+		reasons = append(reasons, "waits for the lock file "+w.Path)
+	}
 	for _, name := range sorted(n.MissingRequired.List()) {
 		reasons = append(reasons, fmt.Sprintf("requires %s (nothing has provided it)", name))
 	}

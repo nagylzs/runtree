@@ -60,6 +60,15 @@ type Sources struct {
 	// DefaultRunner is the runner of the nodes that do not specify one, not even their parents (runtree --runner).
 	// Empty means the local runner. It must be a valid runner address (runner.ParseAddress).
 	DefaultRunner string
+	// RunLocks are the lock files of the run that are given on the command line (runtree --lock, --shared-lock): a
+	// node cannot have them as its lock files (file: in xlocks, rlocks)
+	RunLocks []string
+	// Vars and VarsFiles are the variables of the command line (runtree --var, --vars-file), they are set in the root
+	// node: the files in their order (a later one wins), then Vars (see cmdvars.go)
+	Vars      []VarOption
+	VarsFiles []VarsFile
+	// WarnUnusedVars: warn about the variables of VarsFiles that the tree does not use (runtree --check)
+	WarnUnusedVars bool
 
 	lines        map[string][]string // the lines of the files
 	cutByComment map[Pos]bool        // the expressions without quotes that have a comment after them
