@@ -86,7 +86,7 @@ Five binaries; `runtree`, `runtree-tui`, `runtree-headless` and `rtrunner` share
 - `cmd/runtree` → `internal/rt` (tree model + scheduler) + `internal/gtkui` (GTK4 GUI). Each started node opens its
   own `runner.Client` connection; `runner.ParseAddress` parses the `runner` property (`local`, `host:port`,
   `tcp://host:port`, `ssh://[user@]host[:port][/path]`); `runtree --runner` sets the default (`Sources.DefaultRunner`).
-  TODO.md "Runners" has the plan.
+  TODO.md "Runners" has what is left.
 
 ### Runner protocol (`internal/runner`)
 After a version handshake (`proto.go`, `runner.Version` must match on both ends — bump it when changing the wire
