@@ -8,6 +8,9 @@ also runs on macOS and other Linux machines.
 [`runtree-headless`](headless.md) runs trees without the GUI (e.g. in CI): it is a static binary too, that also runs
 on Windows. [`runtree-tui`](tui.md) shows the tree and the terminals in a text terminal, also without GTK and VTE.
 
+On Windows there is no GUI (VTE does not run there). `runtree-headless`, `rtrunner` and `runtree-lsp` work, and
+`runtree-tui` is [experimental](tui.md#what-is-missing); they have been tested on Windows 11.
+
 At runtime, the GUI needs `bash` and `socat` (each terminal attaches to the process with `socat`). runtree does not
 start without `socat`.
 
@@ -55,7 +58,15 @@ brew install go git pkgconf gtk4 vte3 gobject-introspection socat
 Without GTK 4 and VTE (when `pkg-config` does not find `gtk4` and `vte-2.91-gtk4`), the build skips the GUI and builds
 the other programs.
 
-Then build it:
+On Windows the build needs only [Go](https://go.dev/dl/) 1.26 or newer, [Git for Windows](https://git-scm.com/) and
+[Python 3](https://www.python.org/downloads/windows/): the programs that run there need no C compiler. Their
+installers put them in the `PATH`; or, with winget:
+
+```
+winget install GoLang.Go Git.Git Python.Python.3.14
+```
+
+Then build it (on Windows, in a new PowerShell or cmd window, the command is `python scripts\build.py`):
 
 ```bash
 git clone https://github.com/nagylzs/runtree.git
@@ -77,13 +88,20 @@ put into `dist/<os>/<arch>/`, e.g. `dist/linux/amd64/`, or `dist/darwin/arm64/` 
 
 `dist/rtrunners/` has `rtrunner` for other platforms (Linux on x86_64, arm64 and 32 bit ARM, macOS). `runtree`,
 `runtree-tui` and `runtree-headless` have them inside too: they upload the right one to the hosts of
-[ssh runners](runners.md#ssh-runners). `dist/windows/amd64/` has the programs that run on Windows: `runtree-headless`,
-`runtree-tui`, `rtrunner` and `runtree-lsp`.
+[ssh runners](runners.md#ssh-runners). `dist/windows/amd64/` has the programs that run on Windows:
+`runtree-headless.exe`, `runtree-tui.exe`, `rtrunner.exe` and `runtree-lsp.exe`. A build on Linux or macOS makes them
+too, so they can also be copied to a Windows machine from there; a build on Windows makes only these (it prints that
+the GUI is not built).
 
 `go build -o runtree ./cmd/runtree` builds it too, but without version information and without the `rtrunner`s for
 the uploads. See [Development](development.md) for the details of the build.
 
-Put `runtree` on your `PATH`, e.g. copy it to `~/bin` or `/usr/local/bin`.
+Put `runtree` on your `PATH`, e.g. copy it to `~/bin` or `/usr/local/bin`. On Windows, copy the `.exe` files into a
+directory that is in the `PATH`, or add `dist\windows\amd64` to it.
+
+On Windows there is no `runtree`: where this guide runs `runtree tree.rt.yaml`, use `runtree-tui tree.rt.yaml`, or
+`runtree-headless tree.rt.yaml` (it has `--check` too). The trees of this page run Unix commands (`sleep`, `sh`); the
+[Windows example](../examples/12-windows.rt.yaml) has commands that work there.
 
 ## The first tree
 
