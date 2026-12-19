@@ -1,11 +1,13 @@
 package nodeview
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/nagylzs/runtree/internal/rt"
 	"github.com/nagylzs/runtree/internal/runner"
+	"github.com/nagylzs/set"
 )
 
 // The result of a run node: the exit code, the signal, or why it could not start
@@ -95,5 +97,19 @@ func TestSettingsText(t *testing.T) {
 		SuccessExitCodes: []int{0}}
 	if s, want := settingsText(par), "children_on_error failed, freeze the siblings · max_proc 3"; s != want {
 		t.Errorf("got %q, want %q", s, want)
+	}
+}
+
+// The names of a set (provides, requires, locks) are listed in alphabetical order: a set has no order, and the
+// properties are rebuilt at every refresh, so unsorted names would change places on the screen
+func TestSortedList(t *testing.T) {
+	names := []string{"built_oktav_dev", "built_eugift_dev", "built_theter_dev", "built_nkp_dev", "built_kattan_dev",
+		"built_lelle_dev", "built_greentea_dev", "built_objektum_dev"}
+	want := slices.Clone(names)
+	slices.Sort(want)
+	for range 20 {
+		if got := sortedList(set.FromArray(names)); !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
 	}
 }

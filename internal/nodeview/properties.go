@@ -9,6 +9,7 @@ import (
 
 	"github.com/nagylzs/runtree/internal/rt"
 	"github.com/nagylzs/runtree/internal/runner"
+	"github.com/nagylzs/set"
 )
 
 // The properties of a node are shown in one narrow column of names and values, in the order of what is looked for
@@ -129,13 +130,13 @@ func PropertyValues(node *rt.Node, now time.Time) map[string]PropertyValue {
 	set("time", timeText(node.Started, node.Finished, elapsed, rt.StatusActive(node.Status), now), "")
 	set("settings", settingsText(node), "")
 
-	set("provides", strings.Join(node.Calculated.Provides.List(), ", "), "")
-	set("requires", strings.Join(node.Calculated.Requires.List(), ", "), "")
+	set("provides", strings.Join(sortedList(node.Calculated.Provides), ", "), "")
+	set("requires", strings.Join(sortedList(node.Calculated.Requires), ", "), "")
 	waits := waitsToStart(node)
 	if waits {
-		set("missing", strings.Join(node.MissingRequired.List(), ", "), "waiting")
+		set("missing", strings.Join(sortedList(node.MissingRequired), ", "), "waiting")
 	}
-	set("locks", locksText(node.Calculated.RLocks.List(), node.Calculated.XLocks.List()), "")
+	set("locks", locksText(sortedList(node.Calculated.RLocks), sortedList(node.Calculated.XLocks)), "")
 	holders := func(locks []string) []string {
 		for i, lock := range locks {
 			if h := node.Tree.LockHolder(true, lock); h != nil {
@@ -145,7 +146,7 @@ func PropertyValues(node *rt.Node, now time.Time) map[string]PropertyValue {
 		return locks
 	}
 	if waits {
-		blocked := locksText(holders(node.CannotRAcquire.List()), holders(node.CannotXAcquire.List()))
+		blocked := locksText(holders(sortedList(node.CannotRAcquire)), holders(sortedList(node.CannotXAcquire)))
 		if w := node.FileWait; w != nil {
 			if blocked != "" {
 				blocked += " · "
@@ -334,6 +335,14 @@ func lockTimeoutText(timeout time.Duration) string {
 }
 
 // locksText lists read and exclusive locks: "read: a, b · exclusive: c"
+// sortedList lists a set in alphabetical order. A set has no order of its own (it is a map), so without sorting the
+// names would change places at every refresh of the screen.
+func sortedList(s *set.Set[string]) []string {
+	l := s.List()
+	slices.Sort(l)
+	return l
+}
+
 func locksText(read, exclusive []string) string {
 	var parts []string
 	if len(read) > 0 {
